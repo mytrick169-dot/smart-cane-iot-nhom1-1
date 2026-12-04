@@ -126,6 +126,17 @@ class MessageServiceTest {
     verify(incidents, never()).save(any());
   }
 
+  @Test void minimalTelemetryPayloadIsPersisted() {
+    service.process("smartcane/cane-01/telemetry", """
+        {"device_id":"cane-01","distance_cm":36.5,"sos_active":true}
+        """);
+    var capture = ArgumentCaptor.forClass(TelemetryRecord.class);
+    verify(telemetry).save(capture.capture());
+    assertEquals("cane-01", capture.getValue().deviceId);
+    assertEquals(36.5, capture.getValue().distanceCm);
+    assertTrue(capture.getValue().sosActive);
+  }
+
   @Test void unknownEventTypeRejected() {
     assertThrows(IllegalArgumentException.class, () ->
         service.process("smartcane/cane-01/events", """

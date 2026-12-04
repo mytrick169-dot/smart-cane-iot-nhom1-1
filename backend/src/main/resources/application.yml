@@ -18,6 +18,9 @@ spring:
   jackson:
     serialization:
       write-dates-as-timestamps: false
+  web:
+    resources:
+      static-locations: file:../frontend/,file:frontend/,classpath:/static/
 smartcane:
   telegram:
     bot-token: ${TELEGRAM_BOT_TOKEN:}

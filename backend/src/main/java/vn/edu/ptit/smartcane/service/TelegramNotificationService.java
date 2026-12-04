@@ -51,31 +51,18 @@ public class TelegramNotificationService {
     }
 
     static boolean shouldNotify(IncidentRecord event) {
-        return "SOS".equals(event.type) || "CANE_FALL_ALERT".equals(event.type);
+        return "SOS".equals(event.type);
     }
 
     static String formatMessage(IncidentRecord event) {
-        boolean sos = "SOS".equals(event.type);
-        String title = sos ? "🚨 CẢNH BÁO SOS KHẨN CẤP" : "⚠️ CẢNH BÁO GẬY ĐỔ";
-        String instruction = sos
-                ? "Vui lòng kiểm tra và hỗ trợ người sử dụng ngay."
-                : "Gậy đã nghiêng quá lâu, vui lòng kiểm tra người sử dụng.";
         Instant occurredAt = event.deviceTimestamp != null ? event.deviceTimestamp : event.receivedAt;
-        StringBuilder message = new StringBuilder()
-                .append(title)
+        return new StringBuilder()
+                .append("🚨 CẢNH BÁO SOS KHẨN CẤP")
                 .append("\n\nThiết bị: ").append(event.deviceId)
                 .append("\nThời gian: ").append(DateTimeFormatter.ISO_INSTANT.format(occurredAt)).append(" (UTC)")
-                .append("\n\n").append(instruction);
-
-        if (Boolean.TRUE.equals(event.gpsValid) && event.latitude != null && event.longitude != null) {
-            message.append(String.format(Locale.ROOT,
-                    "\n\n📍 Vị trí: https://maps.google.com/?q=%.6f,%.6f",
-                    event.latitude, event.longitude));
-        } else {
-            message.append("\n\n📍 Vị trí: Chưa có tín hiệu GPS");
-        }
-        message.append("\n\nMã sự kiện: ").append(event.eventId);
-        return message.toString();
+                .append("\nVui lòng kiểm tra và hỗ trợ người sử dụng ngay.")
+                .append("\nMã sự kiện: ").append(event.eventId)
+                .toString();
     }
 
     private void send(IncidentRecord event) {

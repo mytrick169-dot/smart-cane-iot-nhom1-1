@@ -1,0 +1,26 @@
+{
+  "name": "Smart Cane IoT — Nhóm 1.1 PTIT",
+  "short_name": "Smart Cane",
+  "description": "Ứng dụng giám sát và điều khiển gậy thông minh hỗ trợ người khiếm thị",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0a0e17",
+  "theme_color": "#0a0e17",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
