@@ -21,16 +21,18 @@ Dự án hoàn thiện trọn bộ sản phẩm dạng mẫu gồm **Phần cứ
     - Nguồn **2× Pin 18650 + TP4056 + MT3608 5V**
   - Hạ tầng **Mosquitto MQTT (1883)** + **Spring Boot 3.3.13 (Java 21, cổng 8081)** + **PostgreSQL 16 (5433)** + **Telegram Bot tiếng Việt**.
 - **Phần phát triển mới của Nhóm 1.1 (~35%) — Tập trung App Android Native thuần (khác hẳn Nhóm 1.2):**
-  1. **Ứng dụng Android Native thuần bằng Java (`android-app/`, Package: `vn.edu.ptit.smartcane.care`):**
+  1. **Ứng dụng Android Native thuần bằng Java (`android-app/`, Package: `vn.edu.ptit.smartcane.care`, v1.2.0 — 4 Tab):**
      - Không dùng WebView / Capacitor, cài trực tiếp file **`.apk`** lên điện thoại Android, kết nối thẳng qua Wi-Fi / Hotspot 4G (không cần cắm dây USB `adb reverse`).
-     - **Tab 1 — Giám sát trực tuyến (SSE Realtime):** Nhận dữ liệu thời gian thực qua SSE `/api/devices/{id}/stream` (tự động kết nối lại), hiển thị đầy đủ 2 HC-SR04, góc nghiêng MPU6050 (+ đếm ngược ngã 10s), nước, LDR/LED, motor rung, GPS FIX + **nút mở Google Maps chỉ đường tới vị trí gậy**.
-     - **Tính năng Native Android khi có khẩn cấp (`SOS` / `CANE_FALL_ALERT`):**
-       - Bật **Notification ưu tiên cao (`IMPORTANCE_HIGH`)** trên thanh trạng thái Android.
-       - **Rung điện thoại thật** (`Vibrator` / `VibrationEffect`) + **Phát chuông báo động thật** (`RingtoneManager`).
-       - **Đọc giọng nói Tiếng Việt Native** (`android.speech.tts.TextToSpeech`).
-       - **Nút 🛑 Tắt còi SOS từ xa** (gọi `POST /api/devices/{id}/commands/cancel-sos` gửi đúng `"CANCEL_SOS"` khớp 100% firmware `081f117`) + **Nút 📞 Gọi khẩn cấp 1 chạm (`ACTION_DIAL`)**.
-     - **Tab 2 — Thống kê An toàn 24h & Lịch sử sự cố:** Hiển thị tổng hợp dữ liệu thật từ PostgreSQL + danh sách sự cố (`SOS`, `CANE_FALL_ALERT`, `CANCEL`) kèm nút mở Google Maps từng sự cố.
-     - **Tab 3 — Cài đặt & Chế độ Demo Offline:** Lưu IP máy chủ, mã thiết bị (`cane-01`), số điện thoại khẩn cấp, bật/tắt Chuông/Rung/Giọng nói TTS, và 2 nút thử nhanh (*🟢 Bình thường* / *🚨 Thử SOS*) để kiểm tra báo động trực tiếp trên điện thoại bất cứ lúc nào.
+     - **Tab 1 — Giám sát trực tuyến (SSE Realtime) + Cảnh báo nguy hiểm đa cảm biến (#9):**
+       - Nhận dữ liệu thời gian thực qua SSE `/api/devices/{id}/stream`, hiển thị đầy đủ 2 HC-SR04, góc nghiêng MPU6050 (+ đếm ngược ngã 10s), nước, LDR/LED, motor rung, GPS FIX + **nút mở Google Maps chỉ đường**.
+       - **Đánh giá rủi ro đa cảm biến (`RiskAnalyzer`, 0–100 điểm):** Tổng hợp đồng thời Vật cản `<50cm` (`+30`), Hố `>25cm` (`+35`), Chạm nước (`+25`), Trời tối/LED (`+15`), Nghiêng mạnh `≥45°` (`+30`), SOS/Ngã (`+100`) → phân 4 mức (`🟢 An toàn` / `🟡 Cần chú ý` / `🟠 Nguy hiểm cao` / `🔴 Khẩn cấp`) và tự đọc cảnh báo giọng nói Tiếng Việt khi nguy hiểm tổ hợp `≥ 50`.
+     - **Tab 2 — Hành trình & Kiểm tra an toàn (#12 & #15):**
+       - **🩺 Tự kiểm tra thiết bị trước khi ra ngoài (#12):** 1 chạm quét 7 tiêu chí (`MQTT`, `HC-SR04 Trước`, `HC-SR04 Dưới`, `MPU6050`, `Nước`, `LDR/LED`, `GPS FIX`) → chấm điểm **Sẵn sàng (x/7)** và đọc kết quả bằng Tiếng Việt.
+       - **🚶 Quản lý hành trình & Giờ dự kiến về nhà (#15):** Chọn nhanh thời gian (`30s Demo` / `15p` / `30p` / `60p`) → đếm ngược; quá giờ chưa bấm **🏠 Đã về nhà** → tự bật **Notification ưu tiên cao + Rung + Chuông + Giọng nói Tiếng Việt** kèm nút **📞 Gọi khẩn cấp 1 chạm** & **🗺️ Mở Google Maps**.
+     - **Tính năng Native Android khi khẩn cấp (`SOS` / `CANE_FALL_ALERT` / Quá giờ về nhà):**
+       - Notification `IMPORTANCE_HIGH`, Rung điện thoại thật (`Vibrator`), Chuông báo động (`RingtoneManager`), Đọc giọng nói Tiếng Việt (`TextToSpeech`), **Nút 🛑 Tắt còi SOS từ xa** (`CANCEL_SOS` khớp 100% firmware `081f117`) & **Nút 📞 Gọi khẩn cấp 1 chạm**.
+     - **Tab 3 — Thống kê An toàn 24h & Lịch sử sự cố:** Dữ liệu thật từ PostgreSQL + nút mở Google Maps từng sự cố.
+     - **Tab 4 — Cài đặt & Demo 3 kịch bản:** Lưu IP máy chủ, `cane-01`, SĐT khẩn cấp, bật/tắt Chuông/TTS, và 3 nút test nhanh (*🟢 An toàn*, *🟠 Đa cảm biến*, *🚨 Thử SOS*).
   2. **Backend bổ sung (`AnalyticsApi.java` + CORS LAN):**
      - Thêm endpoint `GET /api/devices/{id}/summary?hours=24` tổng hợp thống kê an toàn 24h từ PostgreSQL.
      - Mở CORS `originPatterns = "*"` và hỗ trợ đọc `.env` ở cả thư mục gốc lẫn `backend/`.

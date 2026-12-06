@@ -131,6 +131,60 @@
                 android:orientation="vertical"
                 android:padding="14dp">
 
+                <!-- Card 0 (NEW #9): Multi-Sensor Risk Fusion -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:background="@drawable/bg_card_rounded"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="🛡️ Đánh Giá Nguy Hiểm Đa Cảm Biến"
+                            android:textColor="@color/accent_cyan"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvRiskBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="🟢 AN TOÀN (0/100)"
+                            android:textColor="@color/status_safe"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <ProgressBar
+                        android:id="@+id/pbRiskScore"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="match_parent"
+                        android:layout_height="10dp"
+                        android:layout_marginTop="8dp"
+                        android:max="100"
+                        android:progress="0"
+                        android:progressTint="@color/status_safe" />
+
+                    <TextView
+                        android:id="@+id/tvRiskDetail"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="Các cảm biến ổn định, chưa phát hiện yếu tố nguy hiểm."
+                        android:textColor="@color/text_muted"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
                 <!-- Card 1: 2x HC-SR04 Ultrasonic -->
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -449,7 +503,225 @@
             </LinearLayout>
         </ScrollView>
 
-        <!-- ==================== TAB 2: 24H ANALYTICS & INCIDENTS ==================== -->
+        <!-- ==================== TAB 2: SMART CARE (#12 SELF-CHECK & #15 TRIP TIMER) ==================== -->
+        <ScrollView
+            android:id="@+id/tabCare"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <!-- Card A (#12): Pre-Trip Self-Check -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="14dp"
+                    android:background="@drawable/bg_card_rounded"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="🩺 Tự Kiểm Tra Thiết Bị Trước Khi Ra Ngoài"
+                        android:textColor="@color/accent_cyan"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvSelfCheckHeader"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="Bấm nút bên dưới để kiểm tra toàn bộ 7 module trên gậy."
+                        android:textColor="@color/status_warn"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvSelfCheckDetails"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:lineSpacingExtra="4dp"
+                        android:text="Chưa chạy kiểm tra."
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnRunSelfCheck"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="🩺 Kiểm Tra Thiết Bị Ngay (7 tiêu chí)"
+                        android:textAllCaps="false"
+                        android:textColor="@color/bg_primary"
+                        android:textStyle="bold"
+                        app:backgroundTint="@color/accent_cyan" />
+                </LinearLayout>
+
+                <!-- Card B (#15): Smart Trip Timer & Overdue Home Alert -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_card_rounded"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="🚶 Quản Lý Hành Trình &amp; Giờ Dự Kiến Về Nhà"
+                        android:textColor="@color/accent_cyan"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="Nếu hết thời gian dự kiến mà chưa bấm Đã về nhà, điện thoại sẽ tự bật báo động nhắc kiểm tra."
+                        android:textColor="@color/text_muted"
+                        android:textSize="12sp" />
+
+                    <EditText
+                        android:id="@+id/etTripNote"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:hint="Ghi chú hành trình (VD: Đi chợ, Đi bộ công viên...)"
+                        android:inputType="text"
+                        android:textColor="@color/text_primary"
+                        android:textColorHint="@color/text_muted" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="Chọn nhanh thời gian dự kiến:"
+                        android:textColor="@color/text_muted"
+                        android:textSize="12sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnTrip30s"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="4dp"
+                            android:layout_weight="1"
+                            android:paddingHorizontal="4dp"
+                            android:text="30s Demo"
+                            android:textAllCaps="false"
+                            android:textColor="@color/bg_primary"
+                            android:textSize="11sp"
+                            app:backgroundTint="@color/status_warn" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnTrip15m"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="4dp"
+                            android:layout_weight="1"
+                            android:paddingHorizontal="4dp"
+                            android:text="15 phút"
+                            android:textAllCaps="false"
+                            android:textColor="@color/text_primary"
+                            android:textSize="11sp"
+                            app:backgroundTint="@color/bg_surface" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnTrip30m"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="4dp"
+                            android:layout_weight="1"
+                            android:paddingHorizontal="4dp"
+                            android:text="30 phút"
+                            android:textAllCaps="false"
+                            android:textColor="@color/text_primary"
+                            android:textSize="11sp"
+                            app:backgroundTint="@color/bg_surface" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnTrip60m"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:paddingHorizontal="4dp"
+                            android:text="60 phút"
+                            android:textAllCaps="false"
+                            android:textColor="@color/text_primary"
+                            android:textSize="11sp"
+                            app:backgroundTint="@color/bg_surface" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvTripCountdown"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:gravity="center"
+                        android:text="00:30"
+                        android:textColor="@color/text_primary"
+                        android:textSize="36sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvTripStatus"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:text="CHƯA BẮT ĐẦU (Đã chọn: 30 giây Demo)"
+                        android:textColor="@color/text_muted"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnTripStart"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:text="🚶 Bắt đầu đi"
+                            android:textAllCaps="false"
+                            android:textColor="@color/text_primary"
+                            android:textStyle="bold"
+                            app:backgroundTint="@color/accent_blue" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnTripArrived"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:text="🏠 Đã về nhà"
+                            android:textAllCaps="false"
+                            android:textColor="@color/text_primary"
+                            android:textStyle="bold"
+                            app:backgroundTint="@color/status_safe" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- ==================== TAB 3: 24H ANALYTICS & INCIDENTS ==================== -->
         <ScrollView
             android:id="@+id/tabStats"
             android:layout_width="match_parent"
@@ -734,22 +1006,36 @@
                             android:layout_height="wrap_content"
                             android:layout_marginEnd="4dp"
                             android:layout_weight="1"
-                            android:text="🟢 Bình thường"
+                            android:paddingHorizontal="4dp"
+                            android:text="🟢 An toàn"
                             android:textAllCaps="false"
                             android:textColor="@color/text_primary"
-                            android:textSize="12sp"
+                            android:textSize="11sp"
                             app:backgroundTint="@color/status_safe" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnDemoMultiRisk"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="4dp"
+                            android:layout_weight="1"
+                            android:paddingHorizontal="4dp"
+                            android:text="🟠 Đa cảm biến"
+                            android:textAllCaps="false"
+                            android:textColor="@color/bg_primary"
+                            android:textSize="11sp"
+                            app:backgroundTint="@color/status_warn" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnDemoSos"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="4dp"
                             android:layout_weight="1"
+                            android:paddingHorizontal="4dp"
                             android:text="🚨 Thử SOS"
                             android:textAllCaps="false"
                             android:textColor="@color/text_primary"
-                            android:textSize="12sp"
+                            android:textSize="11sp"
                             app:backgroundTint="@color/status_danger" />
                     </LinearLayout>
                 </LinearLayout>

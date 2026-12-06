@@ -3,12 +3,15 @@ package vn.edu.ptit.smartcane.care;
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.CountDownTimer;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -40,15 +43,23 @@ public class MainActivity extends AppCompatActivity {
     private LinearLayout bannerEmergency;
     private TextView tvEmergencyTitle, tvEmergencyDesc;
 
-    // Tabs
-    private View tabMonitor, tabStats, tabSettings;
+    // 4 Tabs
+    private View tabMonitor, tabCare, tabStats, tabSettings;
 
-    // Monitor Views
+    // Monitor Views + #9 Multi-Sensor Risk Fusion
+    private TextView tvRiskBadge, tvRiskDetail;
+    private ProgressBar pbRiskScore;
     private TextView tvFrontDist, tvFrontState, tvDownDist, tvDownState;
     private TextView tvTiltAngle, tvSafetyState, tvMotorState;
     private TextView tvWaterState, tvWaterAdc, tvLightState, tvLedState;
     private TextView tvGpsCoords, tvLastUpdated;
     private MaterialButton btnOpenMaps;
+
+    // Care Tab Views (#12 Self-Check & #15 Smart Trip Timer)
+    private TextView tvSelfCheckHeader, tvSelfCheckDetails;
+    private EditText etTripNote;
+    private TextView tvTripCountdown, tvTripStatus;
+    private MaterialButton btnTrip30s, btnTrip15m, btnTrip30m, btnTrip60m;
 
     // Stats Views
     private TextView tvStatFront, tvStatDown, tvStatWater, tvStatEmergency, tvStatExtra;
@@ -60,12 +71,21 @@ public class MainActivity extends AppCompatActivity {
 
     // Live State
     private boolean demoMode = false;
+    private boolean caneOnline = false;
     private boolean sosActive = false;
     private boolean fallAlertActive = false;
     private boolean fallWarningActive = false;
+    private boolean tripOverdueActive = false;
     private long fallWarningRemainingMs = 0L;
+    private long lastMultiRiskSpokenMs = 0L;
+    private JSONObject lastTelemetry = null;
     private Double lastLat = null;
     private Double lastLng = null;
+
+    // #15 Smart Trip Timer State
+    private long selectedTripDurationMs = 30_000L; // Default 30s Demo
+    private CountDownTimer tripTimer = null;
+    private boolean tripRunning = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -80,6 +100,7 @@ public class MainActivity extends AppCompatActivity {
         requestNotificationPermissionIfNeeded();
         loadSettingsIntoForm();
         setupListeners();
+        updateTripDurationSelection(30_000L, "30 giây Demo");
         connectLive();
     }
 
@@ -91,8 +112,13 @@ public class MainActivity extends AppCompatActivity {
         tvEmergencyDesc = findViewById(R.id.tvEmergencyDesc);
 
         tabMonitor = findViewById(R.id.tabMonitor);
+        tabCare = findViewById(R.id.tabCare);
         tabStats = findViewById(R.id.tabStats);
         tabSettings = findViewById(R.id.tabSettings);
+
+        tvRiskBadge = findViewById(R.id.tvRiskBadge);
+        tvRiskDetail = findViewById(R.id.tvRiskDetail);
+        pbRiskScore = findViewById(R.id.pbRiskScore);
 
         tvFrontDist = findViewById(R.id.tvFrontDist);
         tvFrontState = findViewById(R.id.tvFrontState);
@@ -108,6 +134,16 @@ public class MainActivity extends AppCompatActivity {
         tvGpsCoords = findViewById(R.id.tvGpsCoords);
         tvLastUpdated = findViewById(R.id.tvLastUpdated);
         btnOpenMaps = findViewById(R.id.btnOpenMaps);
+
+        tvSelfCheckHeader = findViewById(R.id.tvSelfCheckHeader);
+        tvSelfCheckDetails = findViewById(R.id.tvSelfCheckDetails);
+        etTripNote = findViewById(R.id.etTripNote);
+        tvTripCountdown = findViewById(R.id.tvTripCountdown);
+        tvTripStatus = findViewById(R.id.tvTripStatus);
+        btnTrip30s = findViewById(R.id.btnTrip30s);
+        btnTrip15m = findViewById(R.id.btnTrip15m);
+        btnTrip30m = findViewById(R.id.btnTrip30m);
+        btnTrip60m = findViewById(R.id.btnTrip60m);
 
         tvStatFront = findViewById(R.id.tvStatFront);
         tvStatDown = findViewById(R.id.tvStatDown);
@@ -146,9 +182,12 @@ public class MainActivity extends AppCompatActivity {
         bottomNav.setOnItemSelectedListener(item -> {
             int id = item.getItemId();
             tabMonitor.setVisibility(id == R.id.nav_monitor ? View.VISIBLE : View.GONE);
+            tabCare.setVisibility(id == R.id.nav_care ? View.VISIBLE : View.GONE);
             tabStats.setVisibility(id == R.id.nav_stats ? View.VISIBLE : View.GONE);
             tabSettings.setVisibility(id == R.id.nav_settings ? View.VISIBLE : View.GONE);
-            if (id == R.id.nav_stats && !demoMode) {
+            if (id == R.id.nav_care) {
+                executeSelfCheck(false);
+            } else if (id == R.id.nav_stats && !demoMode) {
                 loadStatsAndIncidents();
             }
             return true;
@@ -170,14 +209,24 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
+        // #12 Self-Check button
+        findViewById(R.id.btnRunSelfCheck).setOnClickListener(v -> executeSelfCheck(true));
+
+        // #15 Trip Timer buttons
+        btnTrip30s.setOnClickListener(v -> updateTripDurationSelection(30_000L, "30 giây Demo"));
+        btnTrip15m.setOnClickListener(v -> updateTripDurationSelection(15 * 60_000L, "15 phút"));
+        btnTrip30m.setOnClickListener(v -> updateTripDurationSelection(30 * 60_000L, "30 phút"));
+        btnTrip60m.setOnClickListener(v -> updateTripDurationSelection(60 * 60_000L, "60 phút"));
+        findViewById(R.id.btnTripStart).setOnClickListener(v -> startTripTimer());
+        findViewById(R.id.btnTripArrived).setOnClickListener(v -> finishTripSafely());
+
+        // Stats refresh
         findViewById(R.id.btnRefreshStats).setOnClickListener(v -> {
-            if (demoMode) {
-                applyDemoStats();
-            } else {
-                loadStatsAndIncidents();
-            }
+            if (demoMode) applyDemoStats();
+            else loadStatsAndIncidents();
         });
 
+        // Settings & Demo
         findViewById(R.id.btnSaveConnect).setOnClickListener(v -> {
             prefs.save(
                     etServerUrl.getText().toString(),
@@ -194,16 +243,135 @@ public class MainActivity extends AppCompatActivity {
         });
 
         findViewById(R.id.btnDemoNormal).setOnClickListener(v -> {
-            activateDemo(false);
+            activateDemo("normal");
+            bottomNav.setSelectedItemId(R.id.nav_monitor);
+        });
+
+        findViewById(R.id.btnDemoMultiRisk).setOnClickListener(v -> {
+            activateDemo("multi_risk");
             bottomNav.setSelectedItemId(R.id.nav_monitor);
         });
 
         findViewById(R.id.btnDemoSos).setOnClickListener(v -> {
-            activateDemo(true);
+            activateDemo("sos");
             bottomNav.setSelectedItemId(R.id.nav_monitor);
         });
     }
 
+    // ==================== #12 PRE-TRIP SELF-CHECK ====================
+    private void executeSelfCheck(boolean speakResult) {
+        RiskAnalyzer.SelfCheckResult res = RiskAnalyzer.runSelfCheck(caneOnline || demoMode, lastTelemetry);
+        tvSelfCheckHeader.setText(res.summaryHeader);
+        tvSelfCheckHeader.setTextColor(ContextCompat.getColor(
+                this, res.readyToGo ? R.color.status_safe : R.color.status_warn));
+        tvSelfCheckDetails.setText(res.checklistText);
+        if (speakResult) {
+            Toast.makeText(this, res.summaryHeader, Toast.LENGTH_SHORT).show();
+            if (prefs.isTtsEnabled()) {
+                String msg = res.readyToGo
+                        ? "Gậy thông minh đã sẵn sàng ra ngoài, đạt " + res.passedCount + " trên " + res.totalCount + " tiêu chí."
+                        : "Cần kiểm tra thiết bị trước khi ra ngoài, hiện mới đạt " + res.passedCount + " trên " + res.totalCount + " tiêu chí.";
+                alertHelper.speakVietnamese(msg);
+            }
+        }
+    }
+
+    // ==================== #15 SMART TRIP TIMER ====================
+    private void updateTripDurationSelection(long durationMs, String label) {
+        if (tripRunning) {
+            Toast.makeText(this, "Đang có hành trình chạy — bấm 'Đã về nhà' trước khi đổi giờ.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        selectedTripDurationMs = durationMs;
+        tvTripCountdown.setText(formatDuration(durationMs));
+        tvTripCountdown.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+        tvTripStatus.setText("CHƯA BẮT ĐẦU (Đã chọn: " + label + ")");
+        tvTripStatus.setTextColor(ContextCompat.getColor(this, R.color.text_muted));
+
+        highlightTripChip(btnTrip30s, durationMs == 30_000L);
+        highlightTripChip(btnTrip15m, durationMs == 15 * 60_000L);
+        highlightTripChip(btnTrip30m, durationMs == 30 * 60_000L);
+        highlightTripChip(btnTrip60m, durationMs == 60 * 60_000L);
+    }
+
+    private void highlightTripChip(MaterialButton btn, boolean active) {
+        btn.setBackgroundTintList(ColorStateList.valueOf(ContextCompat.getColor(
+                this, active ? R.color.status_warn : R.color.bg_surface)));
+        btn.setTextColor(ContextCompat.getColor(
+                this, active ? R.color.bg_primary : R.color.text_primary));
+    }
+
+    private void startTripTimer() {
+        stopTripTimerInternal();
+        tripRunning = true;
+        tripOverdueActive = false;
+        String note = etTripNote.getText().toString().trim();
+        String tripLabel = note.isEmpty() ? "Hành trình hiện tại" : note;
+
+        tvTripStatus.setText("🚶 ĐANG DI CHUYỂN: " + tripLabel);
+        tvTripStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_cyan));
+        tvTripCountdown.setTextColor(ContextCompat.getColor(this, R.color.accent_cyan));
+        updateEmergencyUi();
+
+        if (prefs.isTtsEnabled()) {
+            alertHelper.speakVietnamese("Đã bắt đầu theo dõi hành trình.");
+        }
+
+        tripTimer = new CountDownTimer(selectedTripDurationMs, 1000L) {
+            @Override
+            public void onTick(long millisUntilFinished) {
+                tvTripCountdown.setText(formatDuration(millisUntilFinished));
+            }
+
+            @Override
+            public void onFinish() {
+                tripRunning = false;
+                tripOverdueActive = true;
+                tvTripCountdown.setText("00:00");
+                tvTripCountdown.setTextColor(ContextCompat.getColor(MainActivity.this, R.color.status_danger));
+                tvTripStatus.setText("🚨 QUÁ GIỜ DỰ KIẾN VỀ NHÀ (" + tripLabel + ")!");
+                tvTripStatus.setTextColor(ContextCompat.getColor(MainActivity.this, R.color.status_danger));
+                updateEmergencyUi();
+
+                alertHelper.triggerEmergencyAlert(
+                        "⏰ QUÁ GIỜ DỰ KIẾN VỀ NHÀ!",
+                        tripLabel + " đã quá thời gian dự kiến về nhà. Vui lòng gọi điện hoặc xem vị trí gậy trên bản đồ!",
+                        prefs.isAlarmEnabled(),
+                        prefs.isTtsEnabled()
+                );
+            }
+        };
+        tripTimer.start();
+    }
+
+    private void finishTripSafely() {
+        stopTripTimerInternal();
+        tripRunning = false;
+        tripOverdueActive = false;
+        alertHelper.stopAlarm();
+        tvTripCountdown.setText(formatDuration(selectedTripDurationMs));
+        tvTripCountdown.setTextColor(ContextCompat.getColor(this, R.color.status_safe));
+        tvTripStatus.setText("🏠 ĐÃ VỀ NHÀ AN TOÀN (" + new SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(new Date()) + ")");
+        tvTripStatus.setTextColor(ContextCompat.getColor(this, R.color.status_safe));
+        updateEmergencyUi();
+        Toast.makeText(this, "🏠 Đã xác nhận về nhà an toàn!", Toast.LENGTH_SHORT).show();
+    }
+
+    private void stopTripTimerInternal() {
+        if (tripTimer != null) {
+            tripTimer.cancel();
+            tripTimer = null;
+        }
+    }
+
+    private static String formatDuration(long ms) {
+        long totalSec = Math.max(0L, (ms + 999L) / 1000L);
+        long min = totalSec / 60L;
+        long sec = totalSec % 60L;
+        return String.format(Locale.US, "%02d:%02d", min, sec);
+    }
+
+    // ==================== LIVE BACKEND CONNECTION ====================
     private void connectLive() {
         String url = prefs.getServerUrl();
         String deviceId = prefs.getDeviceId();
@@ -220,7 +388,8 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onError(String err) {
                 runOnUiThread(() -> {
-                    tvConnectionStatus.setText("🔴 Chưa nối được " + url + " (" + err + ") — Vào Cài đặt để đổi IP hoặc thử Demo");
+                    caneOnline = false;
+                    tvConnectionStatus.setText("🔴 Chưa nối được " + url + " (" + err + ") — Vào Cài đặt đổi IP hoặc thử Demo");
                     tvConnectionStatus.setTextColor(ContextCompat.getColor(MainActivity.this, R.color.status_danger));
                 });
             }
@@ -268,6 +437,7 @@ public class MainActivity extends AppCompatActivity {
             public void onDisconnected(String reason) {
                 runOnUiThread(() -> {
                     if (!demoMode) {
+                        caneOnline = false;
                         tvConnectionStatus.setText("🟡 Mất kết nối SSE (" + reason + ") — đang tự thử lại...");
                         tvConnectionStatus.setTextColor(ContextCompat.getColor(MainActivity.this, R.color.status_warn));
                     }
@@ -276,13 +446,14 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    private void updateConnectionBanner(boolean serverUp, boolean caneOnline) {
+    private void updateConnectionBanner(boolean serverUp, boolean online) {
+        this.caneOnline = online;
         if (demoMode) {
             tvConnectionStatus.setText("🎮 CHẾ ĐỘ DEMO OFFLINE (Dữ liệu mô phỏng)");
             tvConnectionStatus.setTextColor(ContextCompat.getColor(this, R.color.status_warn));
             return;
         }
-        if (serverUp && caneOnline) {
+        if (serverUp && online) {
             tvConnectionStatus.setText("🟢 TRỰC TUYẾN (LIVE SSE) • " + prefs.getServerUrl());
             tvConnectionStatus.setTextColor(ContextCompat.getColor(this, R.color.status_safe));
         } else if (serverUp) {
@@ -293,6 +464,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void renderTelemetry(JSONObject json) {
         if (json == null) return;
+        this.lastTelemetry = json;
 
         // 1. HC-SR04 Front
         Double front = readOptDouble(json, "distanceCm", "distance_cm");
@@ -342,7 +514,6 @@ public class MainActivity extends AppCompatActivity {
         } else if (!incomingSos) {
             sosActive = false;
         }
-        updateEmergencyUi();
 
         // 4. Water & Light LDR / LED
         boolean wet = readOptBool(json, "waterDetected", "water_detected");
@@ -358,7 +529,12 @@ public class MainActivity extends AppCompatActivity {
         tvLedState.setText(ledOn ? "💡 LED ban đêm: ĐANG BẬT" : "💡 LED ban đêm: TẮT");
         tvLedState.setTextColor(ContextCompat.getColor(this, ledOn ? R.color.status_warn : R.color.text_muted));
 
-        // 5. GPS NEO-6M
+        // 5. #9 Multi-Sensor Risk Fusion Evaluation
+        RiskAnalyzer.RiskResult risk = RiskAnalyzer.evaluateRisk(
+                front, down, tilt, wet, dark, sosActive, fallAlertActive);
+        renderRiskFusion(risk);
+
+        // 6. GPS NEO-6M
         boolean gpsValid = readOptBool(json, "gpsValid", "gps_valid");
         Double lat = readOptDouble(json, "latitude", "latitude");
         Double lng = readOptDouble(json, "longitude", "longitude");
@@ -373,8 +549,43 @@ public class MainActivity extends AppCompatActivity {
             tvGpsCoords.setTextColor(ContextCompat.getColor(this, R.color.status_warn));
         }
 
+        updateEmergencyUi();
         String nowStr = new SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(new Date());
         tvLastUpdated.setText("Cập nhật lúc: " + nowStr);
+    }
+
+    private void renderRiskFusion(RiskAnalyzer.RiskResult risk) {
+        tvRiskBadge.setText(risk.badgeText);
+        tvRiskDetail.setText(risk.detailText);
+        pbRiskScore.setProgress(risk.score);
+
+        int colorRes;
+        switch (risk.level) {
+            case CRITICAL:
+                colorRes = R.color.status_danger;
+                break;
+            case HIGH:
+                colorRes = R.color.status_warn;
+                break;
+            case CAUTION:
+                colorRes = R.color.accent_cyan;
+                break;
+            default:
+                colorRes = R.color.status_safe;
+                break;
+        }
+        int color = ContextCompat.getColor(this, colorRes);
+        tvRiskBadge.setTextColor(color);
+        pbRiskScore.setProgressTintList(ColorStateList.valueOf(color));
+
+        // Speak combined multi-sensor risk alert when HIGH (rate-limited every 12s)
+        if (risk.level == RiskAnalyzer.RiskLevel.HIGH && !risk.ttsText.isEmpty() && prefs.isTtsEnabled()) {
+            long now = System.currentTimeMillis();
+            if (now - lastMultiRiskSpokenMs > 12_000L) {
+                lastMultiRiskSpokenMs = now;
+                alertHelper.speakVietnamese(risk.ttsText);
+            }
+        }
     }
 
     private void handleIncidentEvent(JSONObject inc) {
@@ -429,6 +640,13 @@ public class MainActivity extends AppCompatActivity {
             tvEmergencyDesc.setText("Gậy nghiêng >= 70° quá 10 giây. Hãy kiểm tra hoặc gọi ngay!");
             tvSafetyState.setText("⚠️ BÁO ĐỘNG GẬY ĐỔ");
             tvSafetyState.setTextColor(ContextCompat.getColor(this, R.color.status_danger));
+        } else if (tripOverdueActive) {
+            bannerEmergency.setVisibility(View.VISIBLE);
+            bannerEmergency.setBackgroundColor(ContextCompat.getColor(this, R.color.danger_dark));
+            tvEmergencyTitle.setText("⏰ QUÁ GIỜ DỰ KIẾN VỀ NHÀ!");
+            tvEmergencyDesc.setText("Hành trình đã quá hạn. Bấm Gọi khẩn cấp hoặc vào tab Hành trình xác nhận Đã về nhà.");
+            tvSafetyState.setText("⏰ QUÁ GIỜ DỰ KIẾN VỀ NHÀ");
+            tvSafetyState.setTextColor(ContextCompat.getColor(this, R.color.status_danger));
         } else if (fallWarningActive) {
             bannerEmergency.setVisibility(View.VISIBLE);
             bannerEmergency.setBackgroundColor(ContextCompat.getColor(this, R.color.status_warn));
@@ -446,10 +664,15 @@ public class MainActivity extends AppCompatActivity {
 
     private void handleCancelSos() {
         alertHelper.stopAlarm();
+        if (tripOverdueActive && !sosActive && !fallAlertActive) {
+            finishTripSafely();
+            return;
+        }
         if (demoMode) {
             sosActive = false;
             fallAlertActive = false;
             fallWarningActive = false;
+            tripOverdueActive = false;
             updateEmergencyUi();
             Toast.makeText(this, "Đã tắt báo động SOS (Demo).", Toast.LENGTH_SHORT).show();
             return;
@@ -461,6 +684,7 @@ public class MainActivity extends AppCompatActivity {
                     sosActive = false;
                     fallAlertActive = false;
                     fallWarningActive = false;
+                    tripOverdueActive = false;
                     updateEmergencyUi();
                     Toast.makeText(MainActivity.this, "✓ Đã gửi lệnh CANCEL_SOS xuống gậy!", Toast.LENGTH_SHORT).show();
                 });
@@ -589,30 +813,55 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void activateDemo(boolean triggerSos) {
+    private void activateDemo(String mode) {
         api.stopSseStream();
         demoMode = true;
-        updateConnectionBanner(false, false);
+        caneOnline = true;
+        updateConnectionBanner(false, true);
         try {
             JSONObject sample = new JSONObject();
-            sample.put("distanceCm", triggerSos ? 34.5 : 112.0);
-            sample.put("downDistanceCm", triggerSos ? 28.0 : 14.0);
-            sample.put("tiltAngle", triggerSos ? 76.2 : 6.5);
-            sample.put("waterDetected", triggerSos);
-            sample.put("waterAdc", triggerSos ? 320 : 45);
-            sample.put("lightLevel", triggerSos ? 1 : 0);
-            sample.put("ledOn", triggerSos);
-            sample.put("motorOn", triggerSos);
+            if ("sos".equals(mode)) {
+                sample.put("distanceCm", 34.5);
+                sample.put("downDistanceCm", 28.0);
+                sample.put("tiltAngle", 76.2);
+                sample.put("waterDetected", true);
+                sample.put("waterAdc", 320);
+                sample.put("lightLevel", 1);
+                sample.put("ledOn", true);
+                sample.put("motorOn", true);
+                sample.put("sosActive", true);
+            } else if ("multi_risk".equals(mode)) {
+                // Demo #9: Multi-Sensor Risk Fusion (Front <50cm + Water + Dark = 70/100 HIGH)
+                lastMultiRiskSpokenMs = 0L;
+                sample.put("distanceCm", 32.0);
+                sample.put("downDistanceCm", 16.0);
+                sample.put("tiltAngle", 12.0);
+                sample.put("waterDetected", true);
+                sample.put("waterAdc", 285);
+                sample.put("lightLevel", 1);
+                sample.put("ledOn", true);
+                sample.put("motorOn", true);
+                sample.put("sosActive", false);
+                alertHelper.stopAlarm();
+            } else {
+                sample.put("distanceCm", 118.0);
+                sample.put("downDistanceCm", 14.0);
+                sample.put("tiltAngle", 6.5);
+                sample.put("waterDetected", false);
+                sample.put("waterAdc", 45);
+                sample.put("lightLevel", 0);
+                sample.put("ledOn", false);
+                sample.put("motorOn", false);
+                sample.put("sosActive", false);
+                alertHelper.stopAlarm();
+            }
             sample.put("gpsValid", true);
             sample.put("latitude", 20.980903);
             sample.put("longitude", 105.787438);
-            sample.put("sosActive", triggerSos);
             sample.put("fallWarning", false);
             renderTelemetry(sample);
             applyDemoStats();
-            if (!triggerSos) {
-                alertHelper.stopAlarm();
-            }
+            executeSelfCheck(false);
         } catch (Exception ignored) {
         }
     }
@@ -626,28 +875,21 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private static Double readOptDouble(JSONObject obj, String camel, String snake) {
-        if (obj.has(camel) && !obj.isNull(camel)) {
-            return obj.optDouble(camel);
-        }
-        if (obj.has(snake) && !obj.isNull(snake)) {
-            return obj.optDouble(snake);
-        }
+        if (obj.has(camel) && !obj.isNull(camel)) return obj.optDouble(camel);
+        if (obj.has(snake) && !obj.isNull(snake)) return obj.optDouble(snake);
         return null;
     }
 
     private static boolean readOptBool(JSONObject obj, String camel, String snake) {
-        if (obj.has(camel) && !obj.isNull(camel)) {
-            return obj.optBoolean(camel, false);
-        }
-        if (obj.has(snake) && !obj.isNull(snake)) {
-            return obj.optBoolean(snake, false);
-        }
+        if (obj.has(camel) && !obj.isNull(camel)) return obj.optBoolean(camel, false);
+        if (obj.has(snake) && !obj.isNull(snake)) return obj.optBoolean(snake, false);
         return false;
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        stopTripTimerInternal();
         api.shutdown();
         alertHelper.release();
     }
