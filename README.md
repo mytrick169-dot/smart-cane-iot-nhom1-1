@@ -1,26 +1,128 @@
-# Smart Cane IoT — PTIT
+# 🦯 Smart Cane Care — Ứng Dụng Android Native Giám Sát Gậy Thông Minh (Nhóm 1.1 — PTIT)
 
-Prototype project for an IoT cane with SOS and suspected cane-fall alerts. It is not a certified medical or emergency device and does not confirm that a person has fallen.
+> **Bài tập lớn Cuối kỳ môn IoT — Học viện Công nghệ Bưu chính Viễn thông (PTIT)**
+> **Nhóm phát triển:** Nhóm 1.1 (tách từ Nhóm BTL 14 — Lớp 05) | **GVHD:** TS. Nguyễn Tài Tuyên
+> **Nhánh triển khai:** `nhom-1.1` (kế thừa từ baseline giữa kỳ `feat/esp32-live-telemetry` commit `081f117`)
 
-## Quick start
+---
 
-1. Copy `.env.example` to `.env`, set a local PostgreSQL password, then run `docker compose --env-file .env -f infra/compose.yaml up -d`.
-2. Run the Spring backend from `backend/` with Java 21 and Maven: `mvn test`, then `mvn spring-boot:run`.
-3. To enable Telegram, set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in the backend process environment. Keep real credentials out of Git.
-4. For ESP32 firmware, copy `firmware/include/WifiSecrets.example.h` to the gitignored `WifiSecrets.h`, enter local Wi-Fi/MQTT values, then build with `pio run -d firmware`.
-5. Open `simulation/duy/` for the Wokwi safety simulation. Open `docs/D03-D07_GUIDE.md` for wiring, integration tests, report and demo instructions.
+## 1. Tổng quan & Phân chia kế thừa (30%–70%)
 
-## Project layout
+Dự án hoàn thiện trọn bộ sản phẩm dạng mẫu gồm **Phần cứng (100% linh kiện đã mua) + Phần mềm nhúng (giữ nguyên bản đã kiểm thử `081f117`) + App Android Native thuần Java (`android-app/`)**:
 
-- `firmware/`: integrated ESP32 MPU6050 safety logic, SOS, buzzer, Wi-Fi and MQTT.
-- `backend/`: Spring Boot MQTT consumer, PostgreSQL records, read API and optional Telegram alerts.
-- `simulation/`: member Wokwi projects.
-- `tests/`: JSON fixtures, native safety-state test and repeated MQTT-to-API integration runner.
-- `docs/`: pinout, MQTT contract, D03–D07 guide, report template and demo run sheet.
+- **Phần kế thừa (~65% từ nền tảng chung nhóm 4 người — `081f117`):**
+  - **Giữ nguyên 100% phần cứng đã mua (KHÔNG mua thêm linh kiện ngoài)** và **giữ nguyên 100% firmware ESP32 `081f117`** (không cần sửa mạch hay nạp lại code mới lên ESP32):
+    - 2× Cảm biến siêu âm **HC-SR04** (trước `< 50 cm`, dưới `> 25 cm`)
+    - **MPU6050** (nghiêng `≥ 70°` giữ 10s → cảnh báo gậy đổ `CANE_FALL_ALERT`)
+    - **GPS NEO-6M** (UART2, TinyGPSPlus, tuổi fix `≤ 10s`)
+    - **Cảm biến mực nước** (ADC trung bình 8 mẫu + trễ hysteresis 120–180)
+    - **Quang trở LDR (`DO`)** + **LED ban đêm** (`GPIO 32`)
+    - **Motor rung DC 1027** (`GPIO 27`) + **Còi chip 5V** (`GPIO 14`) + **Nút nhấn SOS** (`GPIO 13`)
+    - Nguồn **2× Pin 18650 + TP4056 + MT3608 5V**
+  - Hạ tầng **Mosquitto MQTT (1883)** + **Spring Boot 3.3.13 (Java 21, cổng 8081)** + **PostgreSQL 16 (5433)** + **Telegram Bot tiếng Việt**.
+- **Phần phát triển mới của Nhóm 1.1 (~35%) — Tập trung App Android Native thuần (khác hẳn Nhóm 1.2):**
+  1. **Ứng dụng Android Native thuần bằng Java (`android-app/`, Package: `vn.edu.ptit.smartcane.care`):**
+     - Không dùng WebView / Capacitor, cài trực tiếp file **`.apk`** lên điện thoại Android, kết nối thẳng qua Wi-Fi / Hotspot 4G (không cần cắm dây USB `adb reverse`).
+     - **Tab 1 — Giám sát trực tuyến (SSE Realtime):** Nhận dữ liệu thời gian thực qua SSE `/api/devices/{id}/stream` (tự động kết nối lại), hiển thị đầy đủ 2 HC-SR04, góc nghiêng MPU6050 (+ đếm ngược ngã 10s), nước, LDR/LED, motor rung, GPS FIX + **nút mở Google Maps chỉ đường tới vị trí gậy**.
+     - **Tính năng Native Android khi có khẩn cấp (`SOS` / `CANE_FALL_ALERT`):**
+       - Bật **Notification ưu tiên cao (`IMPORTANCE_HIGH`)** trên thanh trạng thái Android.
+       - **Rung điện thoại thật** (`Vibrator` / `VibrationEffect`) + **Phát chuông báo động thật** (`RingtoneManager`).
+       - **Đọc giọng nói Tiếng Việt Native** (`android.speech.tts.TextToSpeech`).
+       - **Nút 🛑 Tắt còi SOS từ xa** (gọi `POST /api/devices/{id}/commands/cancel-sos` gửi đúng `"CANCEL_SOS"` khớp 100% firmware `081f117`) + **Nút 📞 Gọi khẩn cấp 1 chạm (`ACTION_DIAL`)**.
+     - **Tab 2 — Thống kê An toàn 24h & Lịch sử sự cố:** Hiển thị tổng hợp dữ liệu thật từ PostgreSQL + danh sách sự cố (`SOS`, `CANE_FALL_ALERT`, `CANCEL`) kèm nút mở Google Maps từng sự cố.
+     - **Tab 3 — Cài đặt & Chế độ Demo Offline:** Lưu IP máy chủ, mã thiết bị (`cane-01`), số điện thoại khẩn cấp, bật/tắt Chuông/Rung/Giọng nói TTS, và 2 nút thử nhanh (*🟢 Bình thường* / *🚨 Thử SOS*) để kiểm tra báo động trực tiếp trên điện thoại bất cứ lúc nào.
+  2. **Backend bổ sung (`AnalyticsApi.java` + CORS LAN):**
+     - Thêm endpoint `GET /api/devices/{id}/summary?hours=24` tổng hợp thống kê an toàn 24h từ PostgreSQL.
+     - Mở CORS `originPatterns = "*"` và hỗ trợ đọc `.env` ở cả thư mục gốc lẫn `backend/`.
+  3. **CI/CD Tự động build file `.apk` (`.github/workflows/build-android-apk.yml`):**
+     - GitHub Actions tự chạy `mvn test` và biên dịch file **`SmartCane-Care-Nhom1.1-debug.apk`** để tải thẳng về cài trên điện thoại Android.
 
-## Current limits
+---
 
-- MPU thresholds are provisional and must be tuned from measured samples on the assembled cane.
-- Firmware sends `SOS`, `CANE_FALL_SUSPECTED`, `CANE_FALL_ALERT`, and `CANCEL` events at QoS 1. Offline event persistence is not implemented; local SOS/buzzer behavior still runs without Wi-Fi.
-- Distance, water, light, and GPS telemetry values remain placeholders for their module owners.
-- Record actual Wokwi, hardware, Telegram, and latency evidence in the D03–D07 report; do not mark unrun checks as passed.
+## 2. Kiến trúc hệ thống
+
+```mermaid
+flowchart LR
+    ESP["🦯 Gậy ESP32 (Firmware V4 081f117)\n2x HC-SR04 • MPU6050 • GPS\nNước • LDR/LED • Motor • Còi • SOS"]
+    MQTT["Mosquitto Broker\nTCP :1883"]
+    subgraph BE["Spring Boot Backend (Java 21 — Port :8081)"]
+        ING["MessageService\n(MQTT Uplink)"]
+        SSE["RealtimeApi\n(SSE /stream)"]
+        CMD["CommandApi\n(POST /cancel-sos)"]
+        ANA["AnalyticsApi\n(GET /summary)"]
+        TG["TelegramService\n(Tiếng Việt)"]
+    end
+    DB[("PostgreSQL 16\nPort :5433")]
+    APP["📱 App Android Native (Java)\nSSE Live • Notification • Rung/Chuông\nTTS Tiếng Việt • Gọi 1 chạm • Google Maps"]
+    TELE["📨 Telegram Bot"]
+
+    ESP -- "telemetry (1s), events (QoS 1)" --> MQTT
+    MQTT -- "CANCEL_SOS (QoS 1)" --> ESP
+    MQTT <--> ING
+    CMD --> MQTT
+    ING --> DB
+    ING --> SSE
+    ING --> TG
+    DB --> ANA
+    SSE & ANA --> APP
+    APP -- "POST /commands/cancel-sos" --> CMD
+    TG --> TELE
+```
+
+---
+
+## 3. Sơ đồ chân phần cứng (Giữ nguyên 100% mạch đã lắp — `firmware/include/PinConfig.h`)
+
+| Linh kiện | Chân ESP32 | Vai trò |
+| :--- | :--- | :--- |
+| **HC-SR04 phía trước** | `TRIG: 25`, `ECHO: 26` | Vật cản `< 50 cm` → còi bíp + motor rung |
+| **HC-SR04 hướng xuống** | `TRIG: 18`, `ECHO: 19` | Mép bậc/hố `> 25 cm` → cảnh báo |
+| **MPU6050 (GY-521)** | `SDA: 21`, `SCL: 22` | Nghiêng `≥ 70°` giữ 10s → `CANE_FALL_ALERT` |
+| **GPS NEO-6M** | `RX2: 16`, `TX2: 17` | Định vị tọa độ (9600 baud, fix age `≤ 10s`) |
+| **Cảm biến nước** | `GPIO 35` (ADC1) | Trung bình 8 mẫu + hysteresis (120–180) |
+| **Quang trở LDR** | `GPIO 34` (`DO`) | Phát hiện trời tối (`HIGH`) |
+| **LED ban đêm** | `GPIO 32` (`220Ω`) | Tự động bật khi trời tối |
+| **Nút nhấn SOS** | `GPIO 13` (`INPUT_PULLUP`) | Giữ 3s bật SOS; nhấn ngắn hủy (`CANCEL`) |
+| **Còi chip 5V (S8050)** | `GPIO 14` | Hú liên tục khi SOS, bíp nhanh khi gặp vật cản |
+| **Motor rung DC 1027** | `GPIO 27` | Rung liên tục khi SOS/ngã, `1s ON / 3s OFF` khi vật cản |
+
+---
+
+## 4. Cách tải & cài App Android (`.apk`) lên điện thoại
+
+1. Mở trang GitHub của repo → vào tab **Actions** → chọn lần chạy mới nhất của **`Build Android APK & Test Backend`**.
+2. Kéo xuống mục **Artifacts** → tải file **`SmartCane-Care-Nhom1.1-APK`** (giải nén ra file `SmartCane-Care-Nhom1.1-debug.apk`).
+3. Chép sang điện thoại Android (hoặc tải trực tiếp trên điện thoại) → bấm cài đặt (*Cho phép cài đặt ứng dụng không rõ nguồn gốc*).
+4. *(Hoặc mở thư mục `android-app/` trực tiếp bằng Android Studio và bấm Run để cài qua cáp USB.)*
+
+---
+
+## 5. Hướng dẫn chạy hệ thống Demo (Cắm ESP32 là chạy!)
+
+### Bước 1: Mở Windows Firewall (chỉ chạy 1 lần với PowerShell Administrator)
+```powershell
+New-NetFirewallRule -DisplayName "SmartCane Demo 8081-1883" -Direction Inbound -Protocol TCP -LocalPort 8081,1883 -Action Allow
+```
+
+### Bước 2: Khởi động Backend & Hạ tầng (2 lệnh trên Laptop)
+```powershell
+# 1. Bật Mosquitto MQTT (1883) & PostgreSQL (5433)
+docker compose --env-file .env -f infra/compose.yaml up -d
+
+# 2. Chạy Backend Spring Boot (cổng 8081)
+mvn -f backend/pom.xml spring-boot:run
+```
+
+### Bước 3: Kết nối trên App Android **Smart Cane Care**
+1. Cho Laptop, Điện thoại Android và ESP32 dùng chung Wi-Fi 2.4GHz / Hotspot 4G.
+2. Xem IPv4 của Laptop bằng lệnh `ipconfig` (ví dụ `192.168.1.129`).
+3. Mở App **Smart Cane Care** trên điện thoại → sang tab **Cài đặt** → nhập `http://<IPv4-Laptop>:8081` → bấm **💾 Lưu & Kết Nối LIVE**.
+4. Cắm nguồn cho gậy ESP32 → kiểm tra toàn bộ cảm biến nhảy realtime trên App, bấm giữ nút SOS 3s để xem điện thoại rung + hú chuông + đọc giọng nói tiếng Việt + mở Google Maps + bấm **🛑 Tắt còi SOS** để tắt còi trên gậy từ xa!
+
+---
+
+## 6. Kiểm thử Backend
+```powershell
+mvn -f backend/pom.xml test
+```
+Chạy đủ 4 bộ test: `CommandApiTest`, `AnalyticsApiTest`, `MessageServiceTest`, `TelegramNotificationServiceTest`.

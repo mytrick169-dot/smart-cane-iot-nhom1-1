@@ -25,7 +25,7 @@ import vn.edu.ptit.smartcane.repo.TelemetryRepository;
 
 @RestController
 @RequestMapping("/api/devices")
-@CrossOrigin(origins = {"http://localhost:5500", "http://127.0.0.1:5500"})
+@CrossOrigin(originPatterns = "*")
 public class ReadApi {
 
     private static final int MAX_LIMIT = 500;
