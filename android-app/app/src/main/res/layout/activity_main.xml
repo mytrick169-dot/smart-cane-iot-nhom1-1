@@ -968,6 +968,26 @@
                         android:textColor="@color/bg_primary"
                         android:textStyle="bold"
                         app:backgroundTint="@color/accent_cyan" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnCheckUpdate"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="⬆️ Kiểm Tra &amp; Cập Nhật Qua Mạng (OTA)"
+                        android:textAllCaps="false"
+                        android:textColor="@color/text_primary"
+                        app:backgroundTint="@color/accent_blue" />
+
+                    <TextView
+                        android:id="@+id/tvAppVersion"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:gravity="center"
+                        android:text="Phiên bản hiện tại: v1.3.0"
+                        android:textColor="@color/text_muted"
+                        android:textSize="11sp" />
                 </LinearLayout>
 
                 <!-- Demo Mode Card (for instant testing without hardware) -->

@@ -37,6 +37,7 @@ public class MainActivity extends AppCompatActivity {
     private PrefsManager prefs;
     private ApiClient api;
     private AlertHelper alertHelper;
+    private UpdateManager updateManager;
 
     // Header & Banner
     private TextView tvDeviceBadge, tvConnectionStatus;
@@ -95,6 +96,7 @@ public class MainActivity extends AppCompatActivity {
         prefs = new PrefsManager(this);
         api = new ApiClient();
         alertHelper = new AlertHelper(this);
+        updateManager = new UpdateManager(this);
 
         bindViews();
         requestNotificationPermissionIfNeeded();
@@ -102,6 +104,7 @@ public class MainActivity extends AppCompatActivity {
         setupListeners();
         updateTripDurationSelection(30_000L, "30 giây Demo");
         connectLive();
+        updateManager.checkForUpdates(false);
     }
 
     private void bindViews() {
@@ -175,6 +178,10 @@ public class MainActivity extends AppCompatActivity {
         swAlarm.setChecked(prefs.isAlarmEnabled());
         swTts.setChecked(prefs.isTtsEnabled());
         tvDeviceBadge.setText("Nhóm 1.1 • " + prefs.getDeviceId());
+        TextView tvVer = findViewById(R.id.tvAppVersion);
+        if (tvVer != null) {
+            tvVer.setText("Phiên bản: v" + BuildConfig.VERSION_NAME + " (Build #" + BuildConfig.VERSION_CODE + ") • Tự động cập nhật OTA");
+        }
     }
 
     private void setupListeners() {
@@ -241,6 +248,8 @@ public class MainActivity extends AppCompatActivity {
             connectLive();
             bottomNav.setSelectedItemId(R.id.nav_monitor);
         });
+
+        findViewById(R.id.btnCheckUpdate).setOnClickListener(v -> updateManager.checkForUpdates(true));
 
         findViewById(R.id.btnDemoNormal).setOnClickListener(v -> {
             activateDemo("normal");
@@ -892,5 +901,6 @@ public class MainActivity extends AppCompatActivity {
         stopTripTimerInternal();
         api.shutdown();
         alertHelper.release();
+        if (updateManager != null) updateManager.shutdown();
     }
 }

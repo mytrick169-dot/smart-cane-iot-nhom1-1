@@ -2,6 +2,13 @@ plugins {
     id 'com.android.application'
 }
 
+def computedVersionCode = project.hasProperty('versionCodeOverride')
+        ? Integer.parseInt(project.property('versionCodeOverride').toString())
+        : 10
+def computedVersionName = project.hasProperty('versionNameOverride')
+        ? project.property('versionNameOverride').toString()
+        : "1.3.0"
+
 android {
     namespace 'vn.edu.ptit.smartcane.care'
     compileSdk 35
@@ -10,13 +17,30 @@ android {
         applicationId "vn.edu.ptit.smartcane.care"
         minSdk 24
         targetSdk 35
-        versionCode 2
-        versionName "1.2.0"
+        versionCode computedVersionCode
+        versionName computedVersionName
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        debug {
+            storeFile file("smartcane-dev.jks")
+            storePassword "smartcane123"
+            keyAlias "smartcane"
+            keyPassword "smartcane123"
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
         release {
             minifyEnabled false
+            signingConfig signingConfigs.debug
         }
     }
 
