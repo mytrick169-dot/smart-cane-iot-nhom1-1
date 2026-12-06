@@ -1,9 +1,12 @@
-name: Build Android APK
+name: Build & Publish Android APK (OTA)
 
 on:
   push:
     branches: [ main, nhom-1.1 ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-android-apk:
@@ -19,10 +22,33 @@ jobs:
           gradle-version: '8.11.1'
       - name: Build Smart Cane Care APK
         working-directory: android-app
-        run: gradle assembleDebug --stacktrace
-      - name: Rename APK
-        run: cp android-app/app/build/outputs/apk/debug/app-debug.apk SmartCane-Care-Nhom1.1-debug.apk
-      - name: Upload APK
+        run: |
+          VER_CODE=$((10 + ${{ github.run_number }}))
+          VER_NAME="1.3.${{ github.run_number }}"
+          echo "VER_CODE=$VER_CODE" >> $GITHUB_ENV
+          echo "VER_NAME=$VER_NAME" >> $GITHUB_ENV
+          gradle assembleDebug -PversionCodeOverride=$VER_CODE -PversionNameOverride=$VER_NAME --stacktrace
+      - name: Prepare APK and version.json
+        run: |
+          cp android-app/app/build/outputs/apk/debug/app-debug.apk SmartCane-Care-Nhom1.1-debug.apk
+          cat <<EOF > version.json
+          {
+            "versionCode": ${VER_CODE},
+            "versionName": "${VER_NAME}",
+            "apkUrl": "https://github.com/${{ github.repository }}/releases/latest/download/SmartCane-Care-Nhom1.1-debug.apk",
+            "notes": "Ban cap nhat tu dong #${{ github.run_number }} (Smart Cane Care Nhom 1.1)"
+          }
+          EOF
+      - name: Publish to GitHub Release (latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest SmartCane-Care-Nhom1.1-debug.apk version.json --clobber
+          else
+            gh release create latest SmartCane-Care-Nhom1.1-debug.apk version.json --title "Smart Cane Care Latest" --notes "Tu dong build & cap nhat OTA qua mang"
+          fi
+      - name: Upload Artifact backup
         uses: actions/upload-artifact@v4
         with:
           name: SmartCane-Care-Nhom1.1-APK
