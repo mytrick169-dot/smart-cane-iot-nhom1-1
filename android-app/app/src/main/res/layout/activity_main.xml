@@ -335,7 +335,7 @@
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- Card 3: Water Sensor & Light LDR / Night LED -->
+                <!-- Card 3: Light LDR & Night LED -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -347,7 +347,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="💧 Môi Trường (Nước GPIO 35 • LDR 34 • LED 32)"
+                        android:text="💡 Ánh Sáng &amp; Đèn LED Ban Đêm (LDR 34 • LED 32)"
                         android:textColor="@color/accent_cyan"
                         android:textSize="14sp"
                         android:textStyle="bold" />
@@ -356,55 +356,27 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
                         android:orientation="horizontal">
 
-                        <LinearLayout
+                        <TextView
+                            android:id="@+id/tvLightState"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:orientation="vertical">
+                            android:text="☀️ TRỜI SÁNG (0)"
+                            android:textColor="@color/text_primary"
+                            android:textSize="17sp"
+                            android:textStyle="bold" />
 
-                            <TextView
-                                android:id="@+id/tvWaterState"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="KHÔ RÁO"
-                                android:textColor="@color/status_safe"
-                                android:textSize="17sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:id="@+id/tvWaterAdc"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="ADC: --"
-                                android:textColor="@color/text_muted"
-                                android:textSize="12sp" />
-                        </LinearLayout>
-
-                        <LinearLayout
-                            android:layout_width="0dp"
+                        <TextView
+                            android:id="@+id/tvLedState"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-
-                            <TextView
-                                android:id="@+id/tvLightState"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="SÁNG (0)"
-                                android:textColor="@color/text_primary"
-                                android:textSize="17sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:id="@+id/tvLedState"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="💡 LED ban đêm: TẮT"
-                                android:textColor="@color/text_muted"
-                                android:textSize="12sp" />
-                        </LinearLayout>
+                            android:text="💡 LED ban đêm: TẮT"
+                            android:textColor="@color/text_muted"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
                     </LinearLayout>
                 </LinearLayout>
 
@@ -539,7 +511,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="Bấm nút bên dưới để kiểm tra toàn bộ 7 module trên gậy."
+                        android:text="Bấm nút bên dưới để kiểm tra toàn bộ 6 module trên gậy."
                         android:textColor="@color/status_warn"
                         android:textSize="14sp"
                         android:textStyle="bold" />
@@ -559,7 +531,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="🩺 Kiểm Tra Thiết Bị Ngay (7 tiêu chí)"
+                        android:text="🩺 Kiểm Tra Thiết Bị Ngay (6 tiêu chí)"
                         android:textAllCaps="false"
                         android:textColor="@color/bg_primary"
                         android:textStyle="bold"
@@ -808,8 +780,8 @@
                         android:background="@drawable/bg_card_rounded"
                         android:orientation="vertical"
                         android:padding="12dp">
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="💧 Chạm nước" android:textColor="@color/text_muted" android:textSize="12sp" />
-                        <TextView android:id="@+id/tvStatWater" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" android:textColor="@color/accent_cyan" android:textSize="22sp" android:textStyle="bold" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🌙 Đi ban đêm (LED)" android:textColor="@color/text_muted" android:textSize="12sp" />
+                        <TextView android:id="@+id/tvStatNight" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--%" android:textColor="@color/accent_cyan" android:textSize="22sp" android:textStyle="bold" />
                     </LinearLayout>
 
                     <LinearLayout

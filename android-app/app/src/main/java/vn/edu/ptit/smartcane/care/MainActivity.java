@@ -52,7 +52,7 @@ public class MainActivity extends AppCompatActivity {
     private ProgressBar pbRiskScore;
     private TextView tvFrontDist, tvFrontState, tvDownDist, tvDownState;
     private TextView tvTiltAngle, tvSafetyState, tvMotorState;
-    private TextView tvWaterState, tvWaterAdc, tvLightState, tvLedState;
+    private TextView tvLightState, tvLedState;
     private TextView tvGpsCoords, tvLastUpdated;
     private MaterialButton btnOpenMaps;
 
@@ -63,7 +63,7 @@ public class MainActivity extends AppCompatActivity {
     private MaterialButton btnTrip30s, btnTrip15m, btnTrip30m, btnTrip60m;
 
     // Stats Views
-    private TextView tvStatFront, tvStatDown, tvStatWater, tvStatEmergency, tvStatExtra;
+    private TextView tvStatFront, tvStatDown, tvStatNight, tvStatEmergency, tvStatExtra;
     private LinearLayout layoutIncidentsList;
 
     // Settings Views
@@ -130,8 +130,6 @@ public class MainActivity extends AppCompatActivity {
         tvTiltAngle = findViewById(R.id.tvTiltAngle);
         tvSafetyState = findViewById(R.id.tvSafetyState);
         tvMotorState = findViewById(R.id.tvMotorState);
-        tvWaterState = findViewById(R.id.tvWaterState);
-        tvWaterAdc = findViewById(R.id.tvWaterAdc);
         tvLightState = findViewById(R.id.tvLightState);
         tvLedState = findViewById(R.id.tvLedState);
         tvGpsCoords = findViewById(R.id.tvGpsCoords);
@@ -150,7 +148,7 @@ public class MainActivity extends AppCompatActivity {
 
         tvStatFront = findViewById(R.id.tvStatFront);
         tvStatDown = findViewById(R.id.tvStatDown);
-        tvStatWater = findViewById(R.id.tvStatWater);
+        tvStatNight = findViewById(R.id.tvStatNight);
         tvStatEmergency = findViewById(R.id.tvStatEmergency);
         tvStatExtra = findViewById(R.id.tvStatExtra);
         layoutIncidentsList = findViewById(R.id.layoutIncidentsList);
@@ -524,13 +522,7 @@ public class MainActivity extends AppCompatActivity {
             sosActive = false;
         }
 
-        // 4. Water & Light LDR / LED
-        boolean wet = readOptBool(json, "waterDetected", "water_detected");
-        int waterAdc = json.optInt("waterAdc", json.optInt("water_adc", -1));
-        tvWaterState.setText(wet ? "🌊 PHÁT HIỆN NƯỚC!" : "KHÔ RÁO");
-        tvWaterState.setTextColor(ContextCompat.getColor(this, wet ? R.color.accent_cyan : R.color.status_safe));
-        tvWaterAdc.setText(waterAdc >= 0 ? "ADC: " + waterAdc + " / 4095" : "ADC: --");
-
+        // 4. Light LDR / Night LED
         boolean ledOn = readOptBool(json, "ledOn", "led_on");
         int lightLevel = json.optInt("lightLevel", json.optInt("light_level", 0));
         boolean dark = (lightLevel == 1) || ledOn;
@@ -540,7 +532,7 @@ public class MainActivity extends AppCompatActivity {
 
         // 5. #9 Multi-Sensor Risk Fusion Evaluation
         RiskAnalyzer.RiskResult risk = RiskAnalyzer.evaluateRisk(
-                front, down, tilt, wet, dark, sosActive, fallAlertActive);
+                front, down, tilt, dark, sosActive, fallAlertActive);
         renderRiskFusion(risk);
 
         // 6. GPS NEO-6M
@@ -735,7 +727,7 @@ public class MainActivity extends AppCompatActivity {
                 runOnUiThread(() -> {
                     tvStatFront.setText(String.valueOf(s.optInt("frontObstacleCount", 0)));
                     tvStatDown.setText(String.valueOf(s.optInt("downHazardCount", 0)));
-                    tvStatWater.setText(String.valueOf(s.optInt("waterEventCount", 0)));
+                    tvStatNight.setText(String.format(Locale.US, "%.1f%%", s.optDouble("nightRatioPercent", 0.0)));
                     int emerg = s.optInt("sosCount", 0) + s.optInt("fallAlertCount", 0);
                     tvStatEmergency.setText(String.valueOf(emerg));
                     String minDist = s.isNull("minFrontDistanceCm")
@@ -744,8 +736,8 @@ public class MainActivity extends AppCompatActivity {
                             ? "--" : String.format(Locale.US, "%.1f", s.optDouble("maxTiltAngle"));
                     tvStatExtra.setText(String.format(
                             Locale.US,
-                            "Gần nhất: %s cm • Nghiêng max: %s° • Đi đêm: %.1f%% (%d mẫu)",
-                            minDist, maxTilt, s.optDouble("nightRatioPercent", 0.0), s.optInt("telemetryCount", 0)));
+                            "Gần nhất: %s cm • Nghiêng max: %s° • Motor rung: %d lần (%d mẫu)",
+                            minDist, maxTilt, s.optInt("motorActiveCount", 0), s.optInt("telemetryCount", 0)));
                 });
             }
 
@@ -833,20 +825,16 @@ public class MainActivity extends AppCompatActivity {
                 sample.put("distanceCm", 34.5);
                 sample.put("downDistanceCm", 28.0);
                 sample.put("tiltAngle", 76.2);
-                sample.put("waterDetected", true);
-                sample.put("waterAdc", 320);
                 sample.put("lightLevel", 1);
                 sample.put("ledOn", true);
                 sample.put("motorOn", true);
                 sample.put("sosActive", true);
             } else if ("multi_risk".equals(mode)) {
-                // Demo #9: Multi-Sensor Risk Fusion (Front <50cm + Water + Dark = 70/100 HIGH)
+                // Demo #9: Multi-Sensor Risk Fusion (Front <50cm + Dark = 55/100 HIGH)
                 lastMultiRiskSpokenMs = 0L;
                 sample.put("distanceCm", 32.0);
                 sample.put("downDistanceCm", 16.0);
                 sample.put("tiltAngle", 12.0);
-                sample.put("waterDetected", true);
-                sample.put("waterAdc", 285);
                 sample.put("lightLevel", 1);
                 sample.put("ledOn", true);
                 sample.put("motorOn", true);
@@ -856,8 +844,6 @@ public class MainActivity extends AppCompatActivity {
                 sample.put("distanceCm", 118.0);
                 sample.put("downDistanceCm", 14.0);
                 sample.put("tiltAngle", 6.5);
-                sample.put("waterDetected", false);
-                sample.put("waterAdc", 45);
                 sample.put("lightLevel", 0);
                 sample.put("ledOn", false);
                 sample.put("motorOn", false);
@@ -878,9 +864,9 @@ public class MainActivity extends AppCompatActivity {
     private void applyDemoStats() {
         tvStatFront.setText("14");
         tvStatDown.setText("3");
-        tvStatWater.setText("2");
+        tvStatNight.setText("28.0%");
         tvStatEmergency.setText("1");
-        tvStatExtra.setText("Gần nhất: 24.5 cm • Nghiêng max: 76.2° • Đi đêm: 28.0% (Demo)");
+        tvStatExtra.setText("Gần nhất: 24.5 cm • Nghiêng max: 76.2° • Motor rung: 12 lần (Demo)");
     }
 
     private static Double readOptDouble(JSONObject obj, String camel, String snake) {

@@ -9,7 +9,7 @@ import java.util.Locale;
 /**
  * Pure Java analyzer for Nhom 1.1 smart features (zero firmware changes required):
  * - #9: Multi-Sensor Risk Fusion (0..100 score across 4 risk levels)
- * - #12: Pre-Trip Self-Check Diagnostics (7 hardware/connection checks)
+ * - #12: Pre-Trip Self-Check Diagnostics (6 hardware/connection checks)
  */
 public class RiskAnalyzer {
 
@@ -54,7 +54,6 @@ public class RiskAnalyzer {
             Double frontCm,
             Double downCm,
             Double tiltDeg,
-            boolean waterDetected,
             boolean darkOrLedOn,
             boolean sosActive,
             boolean fallAlertActive) {
@@ -69,8 +68,8 @@ public class RiskAnalyzer {
             spoken.add(sosActive ? "tín hiệu khẩn cấp SOS" : "gậy bị đổ");
         }
         if (frontCm != null && frontCm > 0 && frontCm < 50.0) {
-            score += 30;
-            factors.add(String.format(Locale.US, "Vật cản trước %.0fcm (+30)", frontCm));
+            score += 35;
+            factors.add(String.format(Locale.US, "Vật cản trước %.0fcm (+35)", frontCm));
             spoken.add("vật cản phía trước");
         }
         if (downCm != null && downCm > 25.0) {
@@ -78,19 +77,14 @@ public class RiskAnalyzer {
             factors.add(String.format(Locale.US, "Hố / bậc %.0fcm (+35)", downCm));
             spoken.add("hố sâu hoặc bậc thang");
         }
-        if (waterDetected) {
-            score += 25;
-            factors.add("Đường có nước (+25)");
-            spoken.add("vũng nước trên đường");
-        }
         if (tiltDeg != null && tiltDeg >= 45.0) {
             score += 30;
             factors.add(String.format(Locale.US, "Gậy nghiêng %.0f° (+30)", tiltDeg));
             spoken.add("gậy đang nghiêng mạnh");
         }
         if (darkOrLedOn) {
-            score += 15;
-            factors.add("Trời tối / LED bật (+15)");
+            score += 20;
+            factors.add("Trời tối / LED bật (+20)");
             spoken.add("môi trường trời tối");
         }
 
@@ -126,7 +120,7 @@ public class RiskAnalyzer {
 
     public static SelfCheckResult runSelfCheck(boolean caneOnline, JSONObject lastTelemetry) {
         int passed = 0;
-        final int total = 7;
+        final int total = 6;
         StringBuilder sb = new StringBuilder();
 
         // 1. MQTT / Online
@@ -166,38 +160,28 @@ public class RiskAnalyzer {
             sb.append("❌ 4. MPU6050 (GPIO 21/22): Không phản hồi I2C\n");
         }
 
-        // 5. Water Sensor
-        int waterAdc = hasData ? lastTelemetry.optInt("waterAdc", lastTelemetry.optInt("water_adc", -1)) : -1;
-        if (waterAdc >= 0) {
-            passed++;
-            sb.append("✅ 5. Cảm biến nước (GPIO 35): Hoạt động (ADC ").append(waterAdc).append(")\n");
-        } else {
-            sb.append("⚠️ 5. Cảm biến nước (GPIO 35): Chưa có giá trị ADC\n");
-        }
-
-        // 6. LDR & Night LED
+        // 5. LDR & Night LED
         boolean hasLight = hasData && (lastTelemetry.has("lightLevel") || lastTelemetry.has("light_level")
                 || lastTelemetry.has("ledOn") || lastTelemetry.has("led_on"));
         if (hasLight) {
             passed++;
             boolean ledOn = lastTelemetry.optBoolean("ledOn", lastTelemetry.optBoolean("led_on", false));
-            sb.append("✅ 6. Quang trở LDR & LED (GPIO 34/32): OK (LED ")
+            sb.append("✅ 5. Quang trở LDR & LED (GPIO 34/32): OK (LED ")
               .append(ledOn ? "BẬT" : "TẮT").append(")\n");
         } else {
-            sb.append("⚠️ 6. Quang trở LDR & LED (GPIO 34/32): Chưa có dữ liệu\n");
+            sb.append("⚠️ 5. Quang trở LDR & LED (GPIO 34/32): Chưa có dữ liệu\n");
         }
 
-        // 7. GPS NEO-6M
+        // 6. GPS NEO-6M
         boolean gpsValid = hasData && lastTelemetry.optBoolean("gpsValid", lastTelemetry.optBoolean("gps_valid", false));
         if (gpsValid) {
             passed++;
-            sb.append("✅ 7. GPS NEO-6M (GPIO 16/17): Đã khóa vệ tinh (GPS FIX)");
+            sb.append("✅ 6. GPS NEO-6M (GPIO 16/17): Đã khóa vệ tinh (GPS FIX)");
         } else {
-            sb.append("⚠️ 7. GPS NEO-6M (GPIO 16/17): Chưa có FIX (cần đưa ra ngoài trời)");
+            sb.append("⚠️ 6. GPS NEO-6M (GPIO 16/17): Chưa có FIX (cần đưa ra ngoài trời)");
         }
 
-        // Ready when online + core safety sensors (at least 5/7; GPS may need outdoor sky)
-        boolean ready = caneOnline && passed >= 5;
+        boolean ready = caneOnline && passed >= 4;
         String header = ready
                 ? String.format(Locale.US, "✅ GẬY SẴN SÀNG RA NGOÀI (%d/%d đạt)", passed, total)
                 : String.format(Locale.US, "⚠️ CẦN KIỂM TRA THIẾT BỊ (%d/%d đạt)", passed, total);
