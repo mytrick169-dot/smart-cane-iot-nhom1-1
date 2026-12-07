@@ -24,3 +24,7 @@ backend/target/
 *.log
 
 firmware/include/WifiSecrets.h
+SmartCane_Arduino/
+*.mv.db
+*.trace.db
+*.lock.db
