@@ -88,6 +88,10 @@ public class ApiClient {
         });
     }
 
+    public boolean isStreaming() {
+        return streaming.get();
+    }
+
     public void startSseStream(String baseUrl, String deviceId, StreamListener listener) {
         stopSseStream();
         streaming.set(true);
@@ -99,9 +103,12 @@ public class ApiClient {
                     URL url = new URL(streamUrl);
                     conn = (HttpURLConnection) url.openConnection();
                     conn.setRequestMethod("GET");
+                    conn.setUseCaches(false);
                     conn.setRequestProperty("Accept", "text/event-stream");
-                    conn.setConnectTimeout(6000);
-                    conn.setReadTimeout(35000);
+                    conn.setRequestProperty("Cache-Control", "no-cache");
+                    conn.setRequestProperty("Connection", "keep-alive");
+                    conn.setConnectTimeout(4000);
+                    conn.setReadTimeout(12000);
                     activeStreamConn = conn;
 
                     int code = conn.getResponseCode();
@@ -141,7 +148,7 @@ public class ApiClient {
 
                 if (streaming.get()) {
                     try {
-                        Thread.sleep(3000);
+                        Thread.sleep(800);
                     } catch (InterruptedException ignored) {
                         break;
                     }
@@ -199,6 +206,8 @@ public class ApiClient {
         URL url = new URL(urlStr);
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
         conn.setRequestMethod("GET");
+        conn.setUseCaches(false);
+        conn.setRequestProperty("Cache-Control", "no-cache");
         conn.setConnectTimeout(timeoutMs);
         conn.setReadTimeout(timeoutMs);
         return conn;

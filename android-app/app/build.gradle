@@ -7,7 +7,7 @@ def computedVersionCode = project.hasProperty('versionCodeOverride')
         : 10
 def computedVersionName = project.hasProperty('versionNameOverride')
         ? project.property('versionNameOverride').toString()
-        : "1.3.0"
+        : "1.4.0"
 
 android {
     namespace 'vn.edu.ptit.smartcane.care'

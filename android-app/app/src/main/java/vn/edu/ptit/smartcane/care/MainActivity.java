@@ -1,6 +1,7 @@
 package vn.edu.ptit.smartcane.care;
 
 import android.Manifest;
+import android.animation.ValueAnimator;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
@@ -8,7 +9,10 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.CountDownTimer;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -82,6 +86,51 @@ public class MainActivity extends AppCompatActivity {
     private JSONObject lastTelemetry = null;
     private Double lastLat = null;
     private Double lastLng = null;
+
+    // Smooth live UI animations & fast fallback sync
+    private float displayedFrontCm = -1f;
+    private float displayedDownCm = -1f;
+    private float displayedTiltDeg = -1f;
+    private int displayedRiskScore = 0;
+    private ValueAnimator animFront, animDown, animTilt, animRisk;
+    private long lastLivePacketMs = 0L;
+    private int livePacketCount = 0;
+    private final Handler liveSyncHandler = new Handler(Looper.getMainLooper());
+    private final Runnable liveSyncFallback = new Runnable() {
+        @Override
+        public void run() {
+            if (!demoMode && !isFinishing() && !isDestroyed()) {
+                long silentMs = System.currentTimeMillis() - lastLivePacketMs;
+                if (silentMs > 2200L) {
+                    String url = prefs.getServerUrl();
+                    String deviceId = prefs.getDeviceId();
+                    api.fetchStatus(url, deviceId, new ApiClient.Callback<JSONObject>() {
+                        @Override
+                        public void onSuccess(JSONObject statusJson) {
+                            boolean online = statusJson.optBoolean("online", false);
+                            runOnUiThread(() -> updateConnectionBanner(true, online));
+                            if (online) {
+                                api.fetchLatestTelemetry(url, deviceId, new ApiClient.Callback<JSONObject>() {
+                                    @Override
+                                    public void onSuccess(JSONObject data) {
+                                        runOnUiThread(() -> {
+                                            lastLivePacketMs = System.currentTimeMillis();
+                                            renderTelemetry(data);
+                                        });
+                                    }
+                                    @Override
+                                    public void onError(String err) {}
+                                });
+                            }
+                        }
+                        @Override
+                        public void onError(String err) {}
+                    });
+                }
+            }
+            liveSyncHandler.postDelayed(this, 2000L);
+        }
+    };
 
     // #15 Smart Trip Timer State
     private long selectedTripDurationMs = 30_000L; // Default 30s Demo
@@ -418,7 +467,17 @@ public class MainActivity extends AppCompatActivity {
         api.startSseStream(url, deviceId, new ApiClient.StreamListener() {
             @Override
             public void onConnected() {
-                runOnUiThread(() -> updateConnectionBanner(true, true));
+                runOnUiThread(() -> {
+                    updateConnectionBanner(true, caneOnline);
+                    api.fetchLatestTelemetry(url, deviceId, new ApiClient.Callback<JSONObject>() {
+                        @Override
+                        public void onSuccess(JSONObject data) {
+                            runOnUiThread(() -> renderTelemetry(data));
+                        }
+                        @Override
+                        public void onError(String err) {}
+                    });
+                });
             }
 
             @Override
@@ -430,6 +489,8 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onTelemetry(JSONObject json) {
                 runOnUiThread(() -> {
+                    lastLivePacketMs = System.currentTimeMillis();
+                    livePacketCount++;
                     updateConnectionBanner(true, true);
                     renderTelemetry(json);
                 });
@@ -461,7 +522,9 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         if (serverUp && online) {
-            tvConnectionStatus.setText("🟢 TRỰC TUYẾN (LIVE SSE) • " + prefs.getServerUrl());
+            String timeStr = new SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(new Date());
+            String pulse = livePacketCount > 0 ? (" • #" + livePacketCount + " • " + timeStr) : "";
+            tvConnectionStatus.setText("🟢 TRỰC TUYẾN (LIVE SSE)" + pulse);
             tvConnectionStatus.setTextColor(ContextCompat.getColor(this, R.color.status_safe));
         } else if (serverUp) {
             tvConnectionStatus.setText("🟡 Đã nối Backend • Gậy ESP32 đang ngoại tuyến");
@@ -473,35 +536,51 @@ public class MainActivity extends AppCompatActivity {
         if (json == null) return;
         this.lastTelemetry = json;
 
-        // 1. HC-SR04 Front
+        // 1. HC-SR04 Front (smooth animated transition)
         Double front = readOptDouble(json, "distanceCm", "distance_cm");
         if (front != null && front > 0) {
-            tvFrontDist.setText(String.format(Locale.US, "%.1f cm", front));
+            float targetFront = front.floatValue();
+            animFront = animateFloatValue(animFront, displayedFrontCm, targetFront, tvFrontDist, "%.1f cm");
+            displayedFrontCm = targetFront;
             boolean danger = front < 50.0;
             tvFrontState.setText(danger ? "⚠️ VẬT CẢN GẦN (< 50cm)" : "✓ AN TOÀN");
             tvFrontState.setTextColor(ContextCompat.getColor(this, danger ? R.color.status_danger : R.color.status_safe));
         } else {
+            if (animFront != null) animFront.cancel();
+            displayedFrontCm = -1f;
             tvFrontDist.setText("-- cm");
             tvFrontState.setText("Không có vật cản gần");
             tvFrontState.setTextColor(ContextCompat.getColor(this, R.color.text_muted));
         }
 
-        // 2. HC-SR04 Down
+        // 2. HC-SR04 Down (smooth animated transition)
         Double down = readOptDouble(json, "downDistanceCm", "distance_down_cm");
         if (down != null && down > 0) {
-            tvDownDist.setText(String.format(Locale.US, "%.1f cm", down));
+            float targetDown = down.floatValue();
+            animDown = animateFloatValue(animDown, displayedDownCm, targetDown, tvDownDist, "%.1f cm");
+            displayedDownCm = targetDown;
             boolean hazard = down > 25.0;
             tvDownState.setText(hazard ? "⚠️ CẢNH BÁO HỐ / BẬC (> 25cm)" : "✓ MẶT ĐẤT ỔN ĐỊNH");
             tvDownState.setTextColor(ContextCompat.getColor(this, hazard ? R.color.status_danger : R.color.status_safe));
         } else {
+            if (animDown != null) animDown.cancel();
+            displayedDownCm = -1f;
             tvDownDist.setText("-- cm");
             tvDownState.setText("Chờ cảm biến dưới");
             tvDownState.setTextColor(ContextCompat.getColor(this, R.color.text_muted));
         }
 
-        // 3. MPU6050 Tilt, Fall Warning & Motor
+        // 3. MPU6050 Tilt, Fall Warning & Motor (smooth animated transition)
         Double tilt = readOptDouble(json, "tiltAngle", "tilt_angle");
-        tvTiltAngle.setText(tilt != null ? String.format(Locale.US, "%.1f°", tilt) : "--°");
+        if (tilt != null) {
+            float targetTilt = tilt.floatValue();
+            animTilt = animateFloatValue(animTilt, displayedTiltDeg, targetTilt, tvTiltAngle, "%.1f°");
+            displayedTiltDeg = targetTilt;
+        } else {
+            if (animTilt != null) animTilt.cancel();
+            displayedTiltDeg = -1f;
+            tvTiltAngle.setText("--°");
+        }
 
         boolean motorOn = readOptBool(json, "motorOn", "motor_on");
         tvMotorState.setText(motorOn ? "📳 Motor rung (GPIO 27): ĐANG RUNG" : "📳 Motor rung (GPIO 27): TẮT");
@@ -558,7 +637,17 @@ public class MainActivity extends AppCompatActivity {
     private void renderRiskFusion(RiskAnalyzer.RiskResult risk) {
         tvRiskBadge.setText(risk.badgeText);
         tvRiskDetail.setText(risk.detailText);
-        pbRiskScore.setProgress(risk.score);
+        if (animRisk != null) animRisk.cancel();
+        if (displayedRiskScore != risk.score) {
+            animRisk = ValueAnimator.ofInt(displayedRiskScore, risk.score);
+            animRisk.setDuration(300L);
+            animRisk.setInterpolator(new DecelerateInterpolator());
+            animRisk.addUpdateListener(a -> pbRiskScore.setProgress((Integer) a.getAnimatedValue()));
+            animRisk.start();
+            displayedRiskScore = risk.score;
+        } else {
+            pbRiskScore.setProgress(risk.score);
+        }
 
         int colorRes;
         switch (risk.level) {
@@ -881,9 +970,59 @@ public class MainActivity extends AppCompatActivity {
         return false;
     }
 
+    private ValueAnimator animateFloatValue(
+            ValueAnimator existing, float fromVal, float toVal, TextView targetView, String format) {
+        if (existing != null) existing.cancel();
+        if (fromVal < 0f || Math.abs(toVal - fromVal) < 0.05f) {
+            targetView.setText(String.format(Locale.US, format, toVal));
+            return null;
+        }
+        ValueAnimator animator = ValueAnimator.ofFloat(fromVal, toVal);
+        animator.setDuration(320L);
+        animator.setInterpolator(new DecelerateInterpolator());
+        animator.addUpdateListener(a -> {
+            float v = (Float) a.getAnimatedValue();
+            targetView.setText(String.format(Locale.US, format, v));
+        });
+        animator.start();
+        return animator;
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        liveSyncHandler.removeCallbacks(liveSyncFallback);
+        liveSyncHandler.postDelayed(liveSyncFallback, 1500L);
+        if (!demoMode) {
+            if (!api.isStreaming()) {
+                connectLive();
+            } else {
+                api.fetchLatestTelemetry(prefs.getServerUrl(), prefs.getDeviceId(), new ApiClient.Callback<JSONObject>() {
+                    @Override
+                    public void onSuccess(JSONObject data) {
+                        runOnUiThread(() -> renderTelemetry(data));
+                    }
+                    @Override
+                    public void onError(String err) {}
+                });
+            }
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        liveSyncHandler.removeCallbacks(liveSyncFallback);
+    }
+
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        liveSyncHandler.removeCallbacks(liveSyncFallback);
+        if (animFront != null) animFront.cancel();
+        if (animDown != null) animDown.cancel();
+        if (animTilt != null) animTilt.cancel();
+        if (animRisk != null) animRisk.cancel();
         stopTripTimerInternal();
         api.shutdown();
         alertHelper.release();
