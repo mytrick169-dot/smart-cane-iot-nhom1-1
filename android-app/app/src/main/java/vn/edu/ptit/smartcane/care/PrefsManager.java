@@ -18,7 +18,7 @@ public class PrefsManager {
     }
 
     public String getServerUrl() {
-        return prefs.getString(KEY_SERVER_URL, "http://10.152.164.3:8081");
+        return prefs.getString(KEY_SERVER_URL, "http://192.168.137.1:8081");
     }
 
     public String getDeviceId() {
@@ -42,7 +42,7 @@ public class PrefsManager {
         while (cleanUrl.endsWith("/")) {
             cleanUrl = cleanUrl.substring(0, cleanUrl.length() - 1);
         }
-        if (cleanUrl.isEmpty()) cleanUrl = "http://10.152.164.3:8081";
+        if (cleanUrl.isEmpty()) cleanUrl = "http://192.168.137.1:8081";
 
         String cleanDevice = (deviceId == null || deviceId.trim().isEmpty()) ? "cane-01" : deviceId.trim();
         String cleanPhone = (phone == null || phone.trim().isEmpty()) ? "115" : phone.trim();

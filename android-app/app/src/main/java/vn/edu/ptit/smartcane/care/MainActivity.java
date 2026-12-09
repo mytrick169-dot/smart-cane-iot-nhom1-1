@@ -5,6 +5,9 @@ import android.animation.ValueAnimator;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -19,6 +22,7 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -31,7 +35,9 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 public class MainActivity extends AppCompatActivity {
@@ -86,6 +92,28 @@ public class MainActivity extends AppCompatActivity {
     private JSONObject lastTelemetry = null;
     private Double lastLat = null;
     private Double lastLng = null;
+
+    // Hybrid Indoor Assisted GPS (Android LocationManager fallback when NEO-6M has no satellite fix)
+    private LocationManager locationManager;
+    private Double phoneLat = null;
+    private Double phoneLng = null;
+    private final LocationListener phoneLocationListener = new LocationListener() {
+        @Override
+        public void onLocationChanged(@NonNull Location loc) {
+            phoneLat = loc.getLatitude();
+            phoneLng = loc.getLongitude();
+            runOnUiThread(() -> updateGpsDisplayFromLatest());
+        }
+
+        @Override
+        public void onStatusChanged(String provider, int status, Bundle extras) {}
+
+        @Override
+        public void onProviderEnabled(@NonNull String provider) {}
+
+        @Override
+        public void onProviderDisabled(@NonNull String provider) {}
+    };
 
     // Smooth live UI animations & fast fallback sync
     private float displayedFrontCm = -1f;
@@ -148,7 +176,8 @@ public class MainActivity extends AppCompatActivity {
         updateManager = new UpdateManager(this);
 
         bindViews();
-        requestNotificationPermissionIfNeeded();
+        locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
+        requestAppPermissionsIfNeeded();
         loadSettingsIntoForm();
         setupListeners();
         updateTripDurationSelection(30_000L, "30 giây Demo");
@@ -209,12 +238,108 @@ public class MainActivity extends AppCompatActivity {
         swTts = findViewById(R.id.swTts);
     }
 
-    private void requestNotificationPermissionIfNeeded() {
+    private void requestAppPermissionsIfNeeded() {
+        List<String> needed = new ArrayList<>();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(
-                    this, new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF_PERM);
+            needed.add(Manifest.permission.POST_NOTIFICATIONS);
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.ACCESS_FINE_LOCATION);
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+        }
+        if (!needed.isEmpty()) {
+            ActivityCompat.requestPermissions(this, needed.toArray(new String[0]), REQ_NOTIF_PERM);
+        } else {
+            startPhoneLocationFallback();
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_NOTIF_PERM) {
+            startPhoneLocationFallback();
+        }
+    }
+
+    private boolean hasLocationPermission() {
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED
+                || ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void startPhoneLocationFallback() {
+        if (locationManager == null || !hasLocationPermission()) return;
+        try {
+            String[] providers = {
+                    LocationManager.GPS_PROVIDER,
+                    LocationManager.NETWORK_PROVIDER,
+                    LocationManager.PASSIVE_PROVIDER
+            };
+            Location best = null;
+            for (String p : providers) {
+                try {
+                    if (locationManager.isProviderEnabled(p)) {
+                        Location l = locationManager.getLastKnownLocation(p);
+                        if (l != null && (best == null || l.getTime() > best.getTime())) {
+                            best = l;
+                        }
+                        if (!LocationManager.PASSIVE_PROVIDER.equals(p)) {
+                            locationManager.requestLocationUpdates(p, 3000L, 1f, phoneLocationListener, Looper.getMainLooper());
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+            if (best != null) {
+                phoneLat = best.getLatitude();
+                phoneLng = best.getLongitude();
+                updateGpsDisplayFromLatest();
+            }
+        } catch (SecurityException ignored) {
+        }
+    }
+
+    private void stopPhoneLocationFallback() {
+        if (locationManager != null) {
+            try {
+                locationManager.removeUpdates(phoneLocationListener);
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private void updateGpsDisplayFromLatest() {
+        boolean caneHasFix = false;
+        Double caneLat = null;
+        Double caneLng = null;
+        if (lastTelemetry != null) {
+            caneHasFix = readOptBool(lastTelemetry, "gpsValid", "gps_valid");
+            caneLat = readOptDouble(lastTelemetry, "latitude", "latitude");
+            caneLng = readOptDouble(lastTelemetry, "longitude", "longitude");
+        }
+        if (caneHasFix && caneLat != null && caneLng != null) {
+            lastLat = caneLat;
+            lastLng = caneLng;
+            tvGpsCoords.setText(String.format(Locale.US, "📍 GPS NEO-6M FIX: %.6f, %.6f", caneLat, caneLng));
+            tvGpsCoords.setTextColor(ContextCompat.getColor(this, R.color.status_safe));
+            btnOpenMaps.setEnabled(true);
+        } else if (phoneLat != null && phoneLng != null) {
+            lastLat = phoneLat;
+            lastLng = phoneLng;
+            tvGpsCoords.setText(String.format(Locale.US, "📍 GPS Hỗ trợ trong nhà (A-GPS): %.6f, %.6f", phoneLat, phoneLng));
+            tvGpsCoords.setTextColor(ContextCompat.getColor(this, R.color.accent_cyan));
+            btnOpenMaps.setEnabled(true);
+        } else {
+            tvGpsCoords.setText("GPS NEO-6M chưa có FIX — Hãy bật Vị trí ĐT hoặc ra ngoài trời");
+            tvGpsCoords.setTextColor(ContextCompat.getColor(this, R.color.status_warn));
         }
     }
 
@@ -258,8 +383,12 @@ public class MainActivity extends AppCompatActivity {
         btnOpenMaps.setOnClickListener(v -> {
             if (lastLat != null && lastLng != null) {
                 openGoogleMaps(lastLat, lastLng);
+            } else if (!hasLocationPermission()) {
+                Toast.makeText(this, "Vui lòng cấp quyền Vị trí để bật GPS hỗ trợ trong nhà.", Toast.LENGTH_LONG).show();
+                requestAppPermissionsIfNeeded();
             } else {
-                Toast.makeText(this, "Chưa có tọa độ GPS FIX từ gậy.", Toast.LENGTH_SHORT).show();
+                startPhoneLocationFallback();
+                Toast.makeText(this, "Đang lấy tọa độ GPS (hãy bật Vị trí / Location trên điện thoại)...", Toast.LENGTH_SHORT).show();
             }
         });
 
@@ -316,7 +445,8 @@ public class MainActivity extends AppCompatActivity {
 
     // ==================== #12 PRE-TRIP SELF-CHECK ====================
     private void executeSelfCheck(boolean speakResult) {
-        RiskAnalyzer.SelfCheckResult res = RiskAnalyzer.runSelfCheck(caneOnline || demoMode, lastTelemetry);
+        RiskAnalyzer.SelfCheckResult res = RiskAnalyzer.runSelfCheck(
+                caneOnline || demoMode, lastTelemetry, phoneLat != null && phoneLng != null);
         tvSelfCheckHeader.setText(res.summaryHeader);
         tvSelfCheckHeader.setTextColor(ContextCompat.getColor(
                 this, res.readyToGo ? R.color.status_safe : R.color.status_warn));
@@ -570,16 +700,21 @@ public class MainActivity extends AppCompatActivity {
             tvDownState.setTextColor(ContextCompat.getColor(this, R.color.text_muted));
         }
 
-        // 3. MPU6050 Tilt, Fall Warning & Motor (smooth animated transition)
+        // 3. MPU6050 Tilt, Fall Warning & Motor (INSTANT zero-lag update for maximum sensitivity)
         Double tilt = readOptDouble(json, "tiltAngle", "tilt_angle");
         if (tilt != null) {
-            float targetTilt = tilt.floatValue();
-            animTilt = animateFloatValue(animTilt, displayedTiltDeg, targetTilt, tvTiltAngle, "%.1f°");
-            displayedTiltDeg = targetTilt;
+            if (animTilt != null) animTilt.cancel();
+            displayedTiltDeg = tilt.floatValue();
+            tvTiltAngle.setText(String.format(Locale.US, "%.1f°", tilt));
+            int tiltColorRes = tilt >= 70.0 ? R.color.status_danger
+                    : (tilt >= 45.0 ? R.color.status_warn
+                    : (tilt >= 25.0 ? R.color.accent_cyan : R.color.text_primary));
+            tvTiltAngle.setTextColor(ContextCompat.getColor(this, tiltColorRes));
         } else {
             if (animTilt != null) animTilt.cancel();
             displayedTiltDeg = -1f;
             tvTiltAngle.setText("--°");
+            tvTiltAngle.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
         }
 
         boolean motorOn = readOptBool(json, "motorOn", "motor_on");
@@ -614,20 +749,8 @@ public class MainActivity extends AppCompatActivity {
                 front, down, tilt, dark, sosActive, fallAlertActive);
         renderRiskFusion(risk);
 
-        // 6. GPS NEO-6M
-        boolean gpsValid = readOptBool(json, "gpsValid", "gps_valid");
-        Double lat = readOptDouble(json, "latitude", "latitude");
-        Double lng = readOptDouble(json, "longitude", "longitude");
-        if (gpsValid && lat != null && lng != null) {
-            lastLat = lat;
-            lastLng = lng;
-            tvGpsCoords.setText(String.format(Locale.US, "📍 GPS FIX: %.6f, %.6f", lat, lng));
-            tvGpsCoords.setTextColor(ContextCompat.getColor(this, R.color.status_safe));
-            btnOpenMaps.setEnabled(true);
-        } else {
-            tvGpsCoords.setText("GPS: CHƯA CÓ TÍN HIỆU FIX (cần ra ngoài trời)");
-            tvGpsCoords.setTextColor(ContextCompat.getColor(this, R.color.status_warn));
-        }
+        // 6. Hybrid GPS (Cane NEO-6M Priority -> Android Assisted GPS indoors)
+        updateGpsDisplayFromLatest();
 
         updateEmergencyUi();
         String nowStr = new SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(new Date());
@@ -978,7 +1101,7 @@ public class MainActivity extends AppCompatActivity {
             return null;
         }
         ValueAnimator animator = ValueAnimator.ofFloat(fromVal, toVal);
-        animator.setDuration(320L);
+        animator.setDuration(90L);
         animator.setInterpolator(new DecelerateInterpolator());
         animator.addUpdateListener(a -> {
             float v = (Float) a.getAnimatedValue();
@@ -991,6 +1114,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        startPhoneLocationFallback();
         liveSyncHandler.removeCallbacks(liveSyncFallback);
         liveSyncHandler.postDelayed(liveSyncFallback, 1500L);
         if (!demoMode) {
@@ -1012,12 +1136,14 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onPause() {
         super.onPause();
+        stopPhoneLocationFallback();
         liveSyncHandler.removeCallbacks(liveSyncFallback);
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        stopPhoneLocationFallback();
         liveSyncHandler.removeCallbacks(liveSyncFallback);
         if (animFront != null) animFront.cancel();
         if (animDown != null) animDown.cancel();

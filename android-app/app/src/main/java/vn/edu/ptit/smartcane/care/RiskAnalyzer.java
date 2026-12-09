@@ -119,6 +119,10 @@ public class RiskAnalyzer {
     }
 
     public static SelfCheckResult runSelfCheck(boolean caneOnline, JSONObject lastTelemetry) {
+        return runSelfCheck(caneOnline, lastTelemetry, false);
+    }
+
+    public static SelfCheckResult runSelfCheck(boolean caneOnline, JSONObject lastTelemetry, boolean phoneAssistedGpsAvailable) {
         int passed = 0;
         final int total = 6;
         StringBuilder sb = new StringBuilder();
@@ -172,13 +176,16 @@ public class RiskAnalyzer {
             sb.append("⚠️ 5. Quang trở LDR & LED (GPIO 34/32): Chưa có dữ liệu\n");
         }
 
-        // 6. GPS NEO-6M
+        // 6. GPS NEO-6M (or Hybrid Android Assisted GPS indoors)
         boolean gpsValid = hasData && lastTelemetry.optBoolean("gpsValid", lastTelemetry.optBoolean("gps_valid", false));
         if (gpsValid) {
             passed++;
             sb.append("✅ 6. GPS NEO-6M (GPIO 16/17): Đã khóa vệ tinh (GPS FIX)");
+        } else if (phoneAssistedGpsAvailable) {
+            passed++;
+            sb.append("✅ 6. Định vị GPS Lai: Hỗ trợ trong nhà (Android A-GPS sẵn sàng)");
         } else {
-            sb.append("⚠️ 6. GPS NEO-6M (GPIO 16/17): Chưa có FIX (cần đưa ra ngoài trời)");
+            sb.append("⚠️ 6. GPS NEO-6M (GPIO 16/17): Chưa có FIX (bật Vị trí ĐT hoặc ra ngoài trời)");
         }
 
         boolean ready = caneOnline && passed >= 4;
