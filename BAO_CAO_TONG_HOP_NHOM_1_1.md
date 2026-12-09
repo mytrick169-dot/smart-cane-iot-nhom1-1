@@ -166,12 +166,12 @@ Bộ kiểm thử tự động JUnit 5 + Spring MockMvc nằm trong `backend/src
 ### 4.1. Kiến trúc mã nguồn Android (`android-app/`)
 - **Package:** `vn.edu.ptit.smartcane.care` | **Ngôn ngữ:** Java thuần | **SDK:** `compileSdk 35`, `targetSdk 35`, `minSdk 24` (Android 7.0+).
 - **Cấu trúc 6 lớp Java cốt lõi (gọn nhẹ, dễ giải thích và bảo trì):**
-  1. `MainActivity.java`: Điều phối giao diện 4 Tab (`BottomNavigationView`), vòng đời kết nối SSE, hiển thị dữ liệu cảm biến trực tiếp, đồng hồ đếm ngược chuyến đi (#15), và 3 nút giả lập demo.
-  2. `ApiClient.java`: Giao tiếp HTTP REST (`/status`, `/telemetry/latest`, `/summary`, `/incidents`, `/commands/cancel-sos`) và luồng nền đọc **SSE (`/stream`)** có tự động kết nối lại sau lỗi mạng.
+  1. `MainActivity.java`: Điều phối giao diện 4 Tab (`BottomNavigationView`), vòng đời kết nối SSE (tự đồng bộ khi `onResume`, hiển thị nhịp gói tin `#seq`, phản hồi góc nghiêng tức thì `0ms` & trượt mượt siêu âm `90ms`), **Định vị GPS Lai (`Hybrid GPS` — ưu tiên GPS NEO-6M trên gậy, tự chuyển Android `LocationManager` A-GPS khi ở trong nhà)**, đồng hồ đếm ngược chuyến đi (#15), và 3 nút giả lập demo.
+  2. `ApiClient.java`: Giao tiếp HTTP REST (`/status`, `/telemetry/latest`, `/summary`, `/incidents`, `/commands/cancel-sos`) tắt cache (`no-cache`) và luồng nền đọc **SSE (`/stream`)** tự động kết nối lại sau `800ms`.
   3. `RiskAnalyzer.java`: Cài đặt thuật toán **#9 Multi-Sensor Risk Fusion** và **#12 Pre-Trip Self-Check (6 tiêu chí)**.
   4. `AlertHelper.java`: Quản lý hệ thống cảnh báo Native Android (`NotificationChannel` mức `IMPORTANCE_HIGH`, `Vibrator` theo mẫu rung khẩn cấp `{0, 450, 200, 450, 200, 600}`, `RingtoneManager` phát chuông báo động, và `TextToSpeech` tiếng Việt `vi-VN`, có chống lặp cảnh báo trong 4 giây).
   5. `UpdateManager.java`: Quản lý tự cập nhật **In-App OTA** đọc `version.json` từ GitHub Releases `latest`, so sánh `remoteCode > BuildConfig.VERSION_CODE`, tải APK qua `HttpURLConnection` (hỗ trợ redirect GitHub CDN) và gọi trình cài đặt hệ thống qua `FileProvider`.
-  6. `PrefsManager.java`: Lưu cấu hình người dùng bằng `SharedPreferences` (URL Backend mặc định `http://10.152.164.3:8081`, mã thiết bị `cane-01`, SĐT khẩn cấp mặc định `115`, tùy chọn bật/tắt Chuông & TTS).
+  6. `PrefsManager.java`: Lưu cấu hình người dùng bằng `SharedPreferences` (URL Backend mặc định `http://192.168.137.1:8081`, mã thiết bị `cane-01`, SĐT khẩn cấp mặc định `115`, tùy chọn bật/tắt Chuông & TTS).
 
 ### 4.2. Chi tiết 3 Tính năng Thông minh Phát triển mới của Nhóm 1.1
 
@@ -199,7 +199,7 @@ Trước khi người khiếm thị ra khỏi nhà, người thân chỉ cần b
 3. **HC-SR04 Hướng xuống (GPIO 18/19):** Kiểm tra đã có giá trị đo hợp lệ `> 0 cm`.
 4. **MPU6050 Góc nghiêng (GPIO 21/22):** Kiểm tra cảm biến I2C phản hồi giá trị góc nghiêng.
 5. **Quang trở LDR & Đèn LED ban đêm (GPIO 34/32):** Kiểm tra có dữ liệu trạng thái sáng/tối và LED.
-6. **Định vị GPS NEO-6M (GPIO 16/17):** Kiểm tra đã khóa vệ tinh (`gps_valid == true`) hay chưa (nhắc đưa ra ngoài trời nếu đang ở trong nhà).
+6. **Định vị GPS Lai (`Hybrid GPS` — NEO-6M + A-GPS trong nhà):** Kiểm tra đã khóa vệ tinh (`gps_valid == true`) từ NEO-6M (GPIO 16/17) hoặc đã sẵn sàng định vị hỗ trợ trong nhà từ Android A-GPS (`LocationManager`).
 - **Tiêu chuẩn kết luận:** Nếu thiết bị đang `online` và đạt **`≥ 4/6` tiêu chí** → kết luận **✅ GẬY SẴN SÀNG RA NGOÀI**, đồng thời đọc tóm tắt kết quả bằng **giọng nói tiếng Việt (TTS)**.
 
 #### Tính năng #15 — Hẹn Giờ Chuyến Đi & Cảnh Báo Quá Hạn Về Nhà (Smart Trip Timer)
@@ -245,7 +245,8 @@ Nhóm 1.1 đã giải quyết triệt để bài toán này bằng **bộ kịch
 | 4 | Tính năng #9 Risk Fusion | Kiểm thử tình huống vật cản `34.5 cm` (`+35`) + Trời tối/LED bật (`+20`) → điểm `55/100` (`🟠 NGUY HIỂM CAO`) + phát giọng nói tiếng Việt. | **ĐẠT** |
 | 5 | Tính năng #12 Pre-Trip Self-Check | Kiểm tra quét 6 tiêu chí phần cứng/kết nối và đọc kết quả TTS. | **ĐẠT** |
 | 6 | Tính năng #15 Smart Trip Timer | Chạy mốc `30s Demo` không bấm hủy → kích hoạt Notification ưu tiên cao + Rung + Chuông + TTS + Google Maps. | **ĐẠT** |
-| 7 | Tự cập nhật In-App OTA qua GitHub Releases | Đẩy commit lên GitHub → Actions build APK v1.3.x → mở app cũ tự hiện hộp thoại cập nhật và cài đè thành công không lỗi chữ ký. | **ĐẠT** |
+| 7 | Tự cập nhật In-App OTA qua GitHub Releases | Đẩy commit lên GitHub → Actions build APK v1.5.0 → mở app cũ tự hiện hộp thoại cập nhật và cài đè thành công không lỗi chữ ký. | **ĐẠT** |
+| 8 | Định vị GPS Lai trong nhà (`Hybrid GPS`) & Độ nhạy góc nghiêng | Kiểm thử trong phòng học PTIT: app tự lấy tọa độ A-GPS thực tế (`20.980865, 105.787291`) & mở Google Maps; MPU6050 có tự hồi phục bus I2C chống nhiễu Motor rung, cập nhật mỗi `400ms`. | **ĐẠT** |
 
 ---
 

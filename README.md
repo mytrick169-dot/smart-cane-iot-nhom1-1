@@ -21,15 +21,16 @@ Dự án xây dựng trọn bộ sản phẩm dạng mẫu gồm **Phần cứng
   - Hạ tầng **Mosquitto MQTT (1883)** + **Spring Boot 3.3.13 (Java 21, cổng 8081)** + **PostgreSQL 16 / H2 Embedded (`local`)** + **Telegram Bot tiếng Việt**.
 - **Phần phát triển mới của Nhóm 1.1 (~35%) — Tập trung Native Android App & Thông minh hóa cho người thân:**
   1. **Ứng dụng Android Native thuần Java (`android-app/`, Package `vn.edu.ptit.smartcane.care`, 4 Tab):**
-     - **Tab 1 — Giám sát trực tuyến (SSE Realtime) + Đánh giá nguy hiểm đa cảm biến (#9):**
-       - Nhận dữ liệu thời gian thực qua SSE `/api/devices/{id}/stream` (bỏ cảm biến nước khỏi giao diện theo định hướng sản phẩm Nhóm 1.1).
+     - **Tab 1 — Giám sát trực tuyến (SSE Realtime) + Đánh giá nguy hiểm đa cảm biến (#9) + GPS Lai (`Hybrid GPS`):**
+       - Nhận dữ liệu thời gian thực qua SSE `/api/devices/{id}/stream` (bỏ cảm biến nước khỏi giao diện, phản hồi góc nghiêng tức thì `0ms` có đổi màu theo ngưỡng, tự nối lại SSE sau `800ms`).
+       - **Định vị GPS Lai (Hybrid GPS):** Ngoài trời ưu tiên tọa độ vệ tinh từ **GPS NEO-6M** trên gậy; vào phòng kín không có sóng vệ tinh tự kích hoạt **Android A-GPS hỗ trợ trong nhà** (`LocationManager`) để mở Google Maps chỉ đường 1 chạm.
        - **Đánh giá rủi ro đa cảm biến (`RiskAnalyzer`, 0–100 điểm):** Vật cản `<50 cm` (`+35`), Hố/bậc `>25 cm` (`+35`), Gậy nghiêng `≥45°` (`+30`), Trời tối/LED bật (`+20`), SOS hoặc Ngã (`+100`) → phân 4 mức (`🟢 AN TOÀN` / `🟡 CẦN CHÚ Ý` / `🟠 NGUY HIỂM CAO` / `🔴 KHẨN CẤP`), tự phát giọng nói cảnh báo tiếng Việt (TTS) khi `≥ 50`.
      - **Tab 2 — An toàn & Hành trình (#12 & #15):**
        - **🩺 Tự kiểm tra thiết bị trước khi ra ngoài (#12):** Quét 6 tiêu chí (`MQTT`, `HC-SR04 Trước`, `HC-SR04 Dưới`, `MPU6050`, `LDR/LED`, `GPS NEO-6M`), đạt `≥ 4/6` & online → báo **Sẵn sàng** và đọc bằng giọng nói tiếng Việt.
        - **🚶 Hẹn giờ chuyến đi & Cảnh báo quá hạn về nhà (#15):** Chọn nhanh `30s Demo / 15p / 30p / 60p`; nếu hết giờ chưa bấm **🏠 Đã về nhà** → kích hoạt **Notification ưu tiên cao + Rung + Chuông báo động + Giọng nói tiếng Việt** kèm nút gọi khẩn cấp 1 chạm & mở Google Maps.
      - **Cảnh báo Native Android khi khẩn cấp (`AlertHelper`):** Notification `IMPORTANCE_HIGH`, Rung thật (`Vibrator`), Chuông báo động (`RingtoneManager`), Đọc giọng nói Tiếng Việt (`TextToSpeech`), **Tắt còi SOS từ xa (`CANCEL_SOS` QoS 1)** & **Gọi khẩn cấp 1 chạm**.
      - **Tab 3 — Thống kê An toàn 24h & Lịch sử sự cố:** Lấy dữ liệu tổng hợp từ `GET /api/devices/{id}/summary?hours=24` và danh sách sự cố kèm nút chỉ đường Google Maps.
-     - **Tab 4 — Cài đặt, Demo 3 kịch bản & Tự cập nhật OTA (`UpdateManager`):** Cấu hình URL Backend (`http://10.152.164.3:8081`), `cane-01`, SĐT khẩn cấp, 3 nút giả lập demo, và **tự kiểm tra/tải/cài đè APK trực tiếp qua GitHub Releases (`latest/download/version.json`)**.
+     - **Tab 4 — Cài đặt, Demo 3 kịch bản & Tự cập nhật OTA (`UpdateManager`):** Cấu hình URL Backend (`http://192.168.137.1:8081`), `cane-01`, SĐT khẩn cấp, 3 nút giả lập demo, và **tự kiểm tra/tải/cài đè APK trực tiếp qua GitHub Releases (`latest/download/version.json`)**.
   2. **Backend bổ sung:**
      - `AnalyticsApi.java`: `GET /api/devices/{id}/summary?hours=24` (tổng hợp sự cố, cảnh báo vật cản/hố, tỷ lệ đi đêm, góc nghiêng tối đa, tọa độ GPS track đã downsample tối đa 100 điểm).
      - `CommandApi.java`: `POST /api/devices/{id}/commands` và `/commands/cancel-sos` gửi chuỗi thô `"CANCEL_SOS"` QoS 1 tương thích 100% firmware ESP32 V4.
@@ -37,7 +38,7 @@ Dự án xây dựng trọn bộ sản phẩm dạng mẫu gồm **Phần cứng
      - Mở CORS `originPatterns = "*"` và lắng nghe trên `0.0.0.0:8081`.
   3. **CI/CD & Kịch bản Demo 1 chạm:**
      - `.github/workflows/main.yml`: Tự động biên dịch APK với fixed dev keystore (`smartcane-dev.jks`) và phát hành tự động lên GitHub Releases `latest` kèm `version.json` cho OTA.
-     - `BAT-DEMO-NHOM-1-1.bat` / `TAT-DEMO-TRA-IP-TU-DONG.bat`: Bật/tắt chế độ demo chung 1 cây gậy trên Wi-Fi `msi mobile` mà không cần nạp lại firmware ESP32.
+     - `PHAT-HOTSPOT-DEMO-NHOM-1-1.bat`, `NAP-CODE-GAY-TU-DONG.bat`, `BAT-DEMO-NHOM-1-1.bat`, `TAT-DEMO-TRA-IP-TU-DONG.bat`: Bộ công cụ demo 1 chạm (Mobile Hotspot `192.168.137.1`, đổi IP nhanh từ `WifiSecrets.h`, hoặc dùng chung mạng LAN `msi mobile`).
 
 ---
 

@@ -28,3 +28,4 @@ SmartCane_Arduino/
 *.mv.db
 *.trace.db
 *.lock.db
+tools/dual-firmware-sketch/
